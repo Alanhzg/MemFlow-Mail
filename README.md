@@ -1,132 +1,180 @@
-# MemFlow Mail（阶段1：Windows 单机 MVP）
+# MemFlow Mail（阶段1：FastAPI + React 单机 MVP）
 
-本仓库当前实现开发路线中的阶段1。系统只使用合成邮件、确定性 `MockModel`、
-Mock Mail Provider、SQLite 和 Streamlit，不连接真实邮箱或外部模型 API。
+MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支是阶段1的技术栈升级：
+使用 FastAPI 提供 REST API，使用 React + TypeScript + Vite 提供前端工作台。
+系统仍然只处理合成邮件，不连接真实邮箱或外部模型 API。
 
-## 已实现能力
+## 技术栈
 
-- 从模拟收件箱选择邮件并启动 LangGraph；
-- 输出 `IGNORE`、`NOTIFY`、`DRAFT`、`ESCALATE` 四种处置类型；
-- 为 `DRAFT` 邮件检索模拟记忆并生成草稿；
-- 在发送前使用 HITL 暂停，支持批准、编辑、拒绝和反馈；
-- 通过相同 `thread_id` 从 SQLite 检查点恢复；
-- 只在批准后调用 Mock Mail Provider，并使用幂等键；
-- 将运行、审批任务和候选偏好记忆保存到 SQLite；
-- 在应用重启后继续查看任务、记忆、状态和执行轨迹；
-- 提供五个简单 Streamlit 页面，不包含正式产品前端。
+- Python 3.11+
+- FastAPI + Uvicorn
+- LangGraph + SQLite Checkpointer
+- SQLite 业务仓库
+- Pydantic / Pydantic Settings
+- React 19 + TypeScript + Vite
+- Pytest + FastAPI TestClient
+
+## 系统结构
+
+```text
+React + TypeScript
+        │ REST /api
+        ↓
+FastAPI Application
+        ↓
+MailWorkflowService
+   ├── MockMailProvider
+   ├── LangGraph
+   │      └── SQLite Checkpointer
+   └── SQLiteRepository
+          ├── agent_runs
+          ├── approval_tasks
+          └── memories
+```
+
+## 当前能力
+
+- 浏览四类模拟邮件；
+- 启动 LangGraph 邮件处理；
+- 输出 `IGNORE / NOTIFY / DRAFT / ESCALATE`；
+- 编辑、批准或拒绝回复草稿；
+- 从 SQLite 检查点恢复 HITL；
+- 用户修改或反馈形成候选记忆；
+- 查看结构化执行轨迹；
+- FastAPI 自动生成 OpenAPI 文档；
+- React 开发模式支持热更新；
+- React 生产构建可由 FastAPI 同源托管。
 
 ## 目录结构
 
 ```text
 app/
-├── demo.py                 # 阶段0兼容演示入口
-├── streamlit_app.py        # 阶段1本地工作台
-├── service.py              # 协调 Provider、LangGraph 与 SQLite
-├── settings.py             # 环境变量和本地配置
+├── main.py                 # FastAPI 入口与 REST API
+├── api_schemas.py          # API 请求 Schema
+├── service.py              # 工作流应用服务
+├── graph.py                # LangGraph 构建
+├── nodes.py                # 图节点
 ├── state.py                # MailAgentState
-├── schemas.py              # 分类、草稿和审批数据校验
-├── mock_model.py           # 可重复的中英文规则 MockModel
-├── mock_data.py            # 四类模拟邮件与初始记忆
-├── routing.py              # 分类条件路由
-├── nodes.py                # LangGraph 节点
-├── graph.py                # 图构建与边
-├── providers/
-│   └── mail.py             # MailProvider 接口与 Mock 实现
-├── persistence/
-│   └── repository.py       # 运行、审批、记忆的 SQLite 仓库
-└── security.py             # 日志文本脱敏工具
-tests/                      # 单元和集成测试
-.env.example                # 无密钥的配置示例
-DEVELOPMENT_LOG.md          # 北京时间开发日志
+├── schemas.py              # 模型与审批 Schema
+├── providers/mail.py       # MailProvider 与 Mock 实现
+└── persistence/repository.py
+
+frontend/
+├── src/App.tsx             # React 工作台
+├── src/api.ts              # FastAPI 请求封装
+├── src/types.ts            # TypeScript 数据类型
+├── src/styles.css          # 页面样式
+├── vite.config.ts          # 开发代理和构建配置
+└── package.json
+
+tests/
+├── test_api.py             # FastAPI 接口测试
+└── ...                     # Graph、Provider、持久化等测试
 ```
 
-## 工作流
+## 首次安装
 
-`DRAFT` 完整路径：
-
-```text
-START → parse_email → triage_email → retrieve_memory → draft_reply
-      → review_action (interrupt) → execute_mock_action → update_memory → END
-```
-
-其他路由：
-
-- `IGNORE / NOTIFY`：直接进入 `update_memory` 并结束；
-- `ESCALATE`：进入人工审批，但不会执行模拟邮件发送。
-
-## SQLite 数据
-
-默认数据库是 `data/memflow_mail.sqlite3`，可以通过 `.env` 修改：
-
-```powershell
-Copy-Item .env.example .env
-```
-
-业务表包括：
-
-- `agent_runs`：每次处理的最终可展示状态；
-- `approval_tasks`：待审批和已审批任务；
-- `memories`：初始偏好及用户修改形成的候选记忆。
-
-LangGraph 还会在同一数据库中维护自己的检查点表。`data/` 已加入
-`.gitignore`，不会误提交本地运行数据。
-
-## Windows PowerShell 安装与运行
-
-推荐使用 `uv`：
+在项目根目录安装 Python 依赖：
 
 ```powershell
 uv sync
-uv run streamlit run app/streamlit_app.py
 ```
 
-浏览器打开终端显示的本地地址，通常为：
-
-```text
-http://localhost:8501
-```
-
-运行阶段0命令行演示：
+安装前端依赖：
 
 ```powershell
-uv run python -m app.demo
+Set-Location frontend
+npm.cmd install
+Set-Location ..
 ```
 
-运行全部测试：
+使用 `npm.cmd` 可以避免部分 Windows PowerShell 环境拦截 `npm.ps1`。
+
+## 开发模式
+
+打开第一个 PowerShell，运行 FastAPI：
+
+```powershell
+uv run uvicorn app.main:app --reload
+```
+
+后端地址：
+
+```text
+http://127.0.0.1:8000
+http://127.0.0.1:8000/docs
+```
+
+打开第二个 PowerShell，运行 React：
+
+```powershell
+Set-Location frontend
+npm.cmd run dev
+```
+
+前端地址：
+
+```text
+http://localhost:5173
+```
+
+Vite 会把 `/api` 请求代理到 `http://127.0.0.1:8000`。
+
+## 本地生产模式
+
+先构建 React：
+
+```powershell
+Set-Location frontend
+npm.cmd run build
+Set-Location ..
+```
+
+然后只启动 FastAPI：
+
+```powershell
+uv run uvicorn app.main:app
+```
+
+FastAPI 会自动托管 `frontend/dist`，访问：
+
+```text
+http://127.0.0.1:8000
+```
+
+## REST API
+
+| 方法 | 地址 | 用途 |
+|---|---|---|
+| GET | `/api/health` | 健康检查 |
+| GET | `/api/messages` | 模拟收件箱 |
+| POST | `/api/runs` | 启动邮件处理 |
+| GET | `/api/runs` | 查看运行记录 |
+| GET | `/api/runs/{thread_id}` | 查看单次运行 |
+| GET | `/api/approvals` | 查看待审批任务 |
+| POST | `/api/approvals/{thread_id}/decision` | 批准或拒绝 |
+| GET | `/api/memories` | 查看用户记忆 |
+
+## 测试与构建
 
 ```powershell
 uv run pytest
+Set-Location frontend
+npm.cmd run build
 ```
 
-如使用系统 Python 3.11+：
+## 阶段边界
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e . pytest
-python -m streamlit run app/streamlit_app.py
-python -m pytest
-```
+这仍然是阶段1，不包含：
 
-## 页面操作顺序
+- 真实邮箱连接；
+- 真实邮件发送；
+- OAuth 或邮箱授权码；
+- PostgreSQL、向量数据库、Celery、Kafka 或 Docker；
+- 阶段4定义的正式生产前端。
 
-1. 在“模拟收件箱”选择邮件；
-2. 在“邮件详情”启动 Agent；
-3. `DRAFT` 或 `ESCALATE` 会出现在“审批中心”；
-4. 可编辑草稿后批准，或填写反馈并拒绝；
-5. 在“记忆”查看候选偏好；
-6. 在“执行轨迹”查看节点、分类、风险和结构化状态。
+## 开发日志
 
-## 安全边界
-
-- 阶段1没有真实邮箱凭据，也不会执行真实发送；
-- `.env` 和 `data/` 不提交到 Git；
-- 应用代码不记录邮件正文、邮箱地址、密码或 Token 到日志；
-- `security.redact_sensitive()` 用于未来确需记录错误文本时的脱敏；
-- 所有模拟发送必须经过审批，并携带 `thread_id` 派生的幂等键。
-
-## 开发日志约定
-
-重要的功能、测试、依赖或文档变更应追加到 `DEVELOPMENT_LOG.md`。时间统一使用
-北京时间（Asia/Shanghai，UTC+8），历史记录只追加、不覆盖。
+重要变更追加到 `DEVELOPMENT_LOG.md`。时间统一使用北京时间
+（Asia/Shanghai，UTC+8），历史记录只追加、不覆盖。
 

@@ -32,7 +32,7 @@ class MailWorkflowService:
         self.repository = SQLiteRepository(self.db_path)
         self._seed_demo_memory()
 
-        # 阶段1使用同步 SqliteSaver，适合本地单用户 Streamlit。
+        # 阶段1使用同步 SqliteSaver，适合本地单用户应用。
         os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
         self._checkpoint_connection = sqlite3.connect(
             self.db_path, check_same_thread=False, timeout=10
@@ -108,4 +108,3 @@ class MailWorkflowService:
 
     def __exit__(self, *_: object) -> None:
         self.close()
-

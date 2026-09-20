@@ -81,3 +81,32 @@
 - 准备使用 `main` 分支初始化本地 Git 仓库并创建阶段1首个提交。
 - `.env`、SQLite 数据库、虚拟环境和运行缓存继续由 `.gitignore` 排除。
 - GitHub CLI 的现有登录令牌已失效，远程仓库创建与推送需重新登录后继续。
+
+## 2026-09-20 17:36:54 +08:00
+
+### GitHub 发布
+
+- GitHub CLI 已重新授权账号 `Alanhzg`。
+- 创建私有仓库 `Alanhzg/MemFlow-Mail`，并设置为本地 `origin`。
+- 确认 biuuu/mihomo 的本地混合代理为 `127.0.0.1:9674`。
+- 为 Git 持久化仅针对 `https://github.com` 的全局代理配置。
+- 首次推送成功，本地 `main` 已跟踪远程 `origin/main`。
+
+## 2026-09-20 18:05:59 +08:00
+
+### 阶段1技术栈升级
+
+- 在 `feature/fastapi-backend` 分支将交互层由 Streamlit 替换为 FastAPI。
+- 新增邮件、运行、审批、记忆和健康检查 REST API，以及 OpenAPI 文档。
+- 使用 FastAPI lifespan 管理 `MailWorkflowService` 和 SQLite 连接。
+- 选择 React 19 + TypeScript + Vite 作为前端技术栈，实现五个工作台视图。
+- Vite 开发模式代理 `/api`；生产构建由 FastAPI 同源托管。
+- 移除 Streamlit 代码和依赖，保留 LangGraph、SQLite、HITL 和 Mock Provider。
+- 新增 FastAPI 集成测试，并更新 Windows 安装、开发和构建文档。
+
+### 验证
+
+- `uv run pytest`：27 项测试全部通过（耗时 2.20 秒）。
+- `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
+- npm 审计：0 个已知漏洞。
+- FastAPI `/api/health` 返回 200，根地址成功提供 React 页面。
