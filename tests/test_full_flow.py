@@ -1,0 +1,53 @@
+"""测试端到端邮件处理流程。Tests for the end-to-end mail workflow."""
+
+from langgraph.types import Command
+
+from app.graph import build_graph
+from app.mock_data import MOCK_EMAILS, initial_state
+
+
+def test_complete_draft_flow_has_full_ordered_trace():
+    graph = build_graph()
+    config = {"configurable": {"thread_id": "full-flow"}}
+    graph.invoke(initial_state(thread_id="full-flow"), config=config)
+
+    final = graph.invoke(
+        Command(
+            resume={
+                "decision": "approve",
+                "edited_draft": "王老师，您好！演示版本会在周五前提交。",
+            }
+        ),
+        config=config,
+    )
+
+    assert final["draft"] == "王老师，您好！演示版本会在周五前提交。"
+    assert [event["node"] for event in final["trace_events"]] == [
+        "parse_email",
+        "triage_email",
+        "retrieve_memory",
+        "draft_reply",
+        "review_action",
+        "execute_mock_action",
+        "update_memory",
+    ]
+    assert final["trace_events"][-1]["candidate_memory_created"] is True
+
+
+def test_ignore_flow_finishes_without_draft_or_approval():
+    graph = build_graph()
+    config = {"configurable": {"thread_id": "ignore-flow"}}
+
+    final = graph.invoke(
+        initial_state(MOCK_EMAILS["ignore"], thread_id="ignore-flow"),
+        config=config,
+    )
+
+    assert final["classification"] == "IGNORE"
+    assert "draft" not in final
+    assert "__interrupt__" not in final
+    assert [event["node"] for event in final["trace_events"]] == [
+        "parse_email",
+        "triage_email",
+        "update_memory",
+    ]

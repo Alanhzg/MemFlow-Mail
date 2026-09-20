@@ -1,0 +1,65 @@
+"""最小邮件工作流的 LangGraph 构建。LangGraph construction for the minimal workflow."""
+
+from typing import Any, Callable
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
+
+from app.mock_model import MockModel
+from app.nodes import (
+    make_draft_reply,
+    make_execute_mock_action,
+    make_retrieve_memory,
+    make_triage_email,
+    make_update_memory,
+    parse_email,
+    review_action,
+)
+from app.providers.mail import MailProvider
+from app.routing import route_after_triage
+from app.state import MailAgentState
+
+
+def build_graph(
+    model: MockModel | None = None,
+    checkpointer: Any | None = None,
+    provider: MailProvider | None = None,
+    memory_reader: Callable[[str, str | None], list[dict[str, Any]]] | None = None,
+    memory_writer: Callable[[dict[str, Any]], None] | None = None,
+):
+    """构建支持内存或 SQLite 检查点的邮件处理图。"""
+
+    model = model or MockModel()
+    builder = StateGraph(MailAgentState)
+
+    # 注册基线要求的七个最小节点。
+    builder.add_node("parse_email", parse_email)
+    builder.add_node("triage_email", make_triage_email(model))
+    builder.add_node("retrieve_memory", make_retrieve_memory(memory_reader))
+    builder.add_node("draft_reply", make_draft_reply(model))
+    builder.add_node("review_action", review_action)
+    builder.add_node("execute_mock_action", make_execute_mock_action(provider))
+    builder.add_node("update_memory", make_update_memory(memory_writer))
+
+    # 分类前是公共主链，分类后按处置类型选择分支。
+    builder.add_edge(START, "parse_email")
+    builder.add_edge("parse_email", "triage_email")
+    builder.add_conditional_edges(
+        "triage_email",
+        route_after_triage,
+        {
+            "retrieve_memory": "retrieve_memory",
+            "review_action": "review_action",
+            "update_memory": "update_memory",
+        },
+    )
+    builder.add_edge("retrieve_memory", "draft_reply")
+    builder.add_edge("draft_reply", "review_action")
+    builder.add_edge("review_action", "execute_mock_action")
+    builder.add_edge("execute_mock_action", "update_memory")
+    builder.add_edge("update_memory", END)
+
+    # 未注入检查点时保持阶段0的内存模式，阶段1服务会注入 SqliteSaver。
+    return builder.compile(
+        checkpointer=checkpointer if checkpointer is not None else InMemorySaver()
+    )
