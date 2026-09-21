@@ -94,7 +94,7 @@ def make_draft_reply(model: MockModel):
 
 
 def review_action(state: MailAgentState) -> dict[str, Any]:
-    # DRAFT 请求模拟发送；高风险邮件只请求人工处理。
+    # DRAFT 审批模型草稿；高风险邮件允许用户自己填写回复或只标记已处理。
     action = "send_email" if state["classification"] == "DRAFT" else "manual_review"
     request = {
         "action": action,
@@ -142,9 +142,17 @@ def make_execute_mock_action(provider: MailProvider | None = None):
 
     def execute_mock_action(state: MailAgentState) -> dict[str, Any]:
         approval = state["approval"]
-        is_send = state["classification"] == "DRAFT"
-        # 只有批准的 DRAFT 才能调用 Provider；真实 Provider 会在此处发送。
-        if approval["decision"] == "approve" and is_send:
+        is_model_draft = state["classification"] == "DRAFT"
+        is_manual_high_risk_reply = (
+            state["classification"] == "ESCALATE"
+            and bool(approval.get("edited_draft"))
+        )
+        should_send = (
+            approval["decision"] == "approve"
+            and (is_model_draft or is_manual_high_risk_reply)
+        )
+        # 高风险邮件只有在用户亲自填写正文并批准后才能调用真实 Provider。
+        if should_send:
             result = provider.send_reply(
                 {
                     "account_id": state["account_id"],
@@ -167,7 +175,15 @@ def make_execute_mock_action(provider: MailProvider | None = None):
         return {
             "execution_result": result,
             "trace_events": _event(
-                "execute_mock_action", action_status=result["status"]
+                "execute_mock_action",
+                action_status=result["status"],
+                send_mode=(
+                    "manual_high_risk_reply"
+                    if is_manual_high_risk_reply
+                    else "approved_draft"
+                    if is_model_draft
+                    else "no_send"
+                ),
             ),
         }
 

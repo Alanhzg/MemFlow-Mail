@@ -203,3 +203,21 @@
 - `uv run pytest --basetemp data/pytest-20260921-ux-fix-final -p no:cacheprovider`：
   47 项测试全部通过（4.19 秒）。
 - `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
+
+## 2026-09-21 15:27:03 +08:00
+
+### 高风险邮件人工回复
+
+- 高风险 `ESCALATE` 审批任务增加人工回复正文输入框。
+- 高风险邮件仍不生成自动草稿，也不会因为进入审批中心而自动发送。
+- 用户可以选择“发送我写的回复”“不发送，仅标记已处理”或“暂不处理”。
+- 只有正文非空且用户明确点击发送时，后端才允许 MailProvider 发送。
+- 执行轨迹增加 `manual_high_risk_reply` 和 `no_send` 模式，便于审计。
+- 审批中心使用说明同步解释三种处理方式和安全边界。
+
+### 验证
+
+- `uv run pytest --basetemp data/pytest-20260921-manual-risk-reply -p no:cacheprovider`：
+  49 项测试全部通过（4.27 秒）。
+- `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
+- 测试覆盖手写回复后发送，以及无回复正文时只标记处理、不发送两条路径。
