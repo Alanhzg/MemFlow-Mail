@@ -24,7 +24,10 @@ def build_graph(
     model: MockModel | None = None,
     checkpointer: Any | None = None,
     provider: MailProvider | None = None,
-    memory_reader: Callable[[str, str | None], list[dict[str, Any]]] | None = None,
+    memory_reader: Callable[
+        [str, str | None, dict[str, Any]], list[dict[str, Any]]
+    ]
+    | None = None,
     memory_writer: Callable[[dict[str, Any]], None] | None = None,
 ):
     """构建支持内存或 SQLite 检查点的邮件处理图。"""

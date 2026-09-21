@@ -161,12 +161,26 @@ export default function App() {
     }
   }
 
+  async function changeMemory(action: () => Promise<unknown>, success: string) {
+    setBusy(true);
+    try {
+      await action();
+      await refresh();
+      setNotice(success);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "记忆操作失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">M</div>
-          <div><strong>MemFlow Mail</strong><span>Stage 2 · QQ Mail</span></div>
+          <div><strong>MemFlow Mail</strong><span>Stage 3 · Hierarchical Memory</span></div>
         </div>
         <nav>
           {navigation.map((item) => (
@@ -222,9 +236,19 @@ export default function App() {
         {page === "approvals" && <ApprovalList tasks={approvals} busy={busy} onDecide={decide} />}
 
         {page === "memories" && (
-          <section className="panel"><div className="section-heading"><div><h2>用户记忆</h2><p>候选记忆来自用户修改或反馈，不会自动提升为稳定偏好。</p></div><Badge tone="info">{memories.length} 条</Badge></div>
-            <div className="table-wrap"><table><thead><tr><th>类型</th><th>内容</th><th>来源</th><th>置信度</th><th>状态</th></tr></thead><tbody>{memories.map((memory) => <tr key={memory.memory_id}><td>{memory.memory_type}</td><td>{memory.content}</td><td>{memory.source_type}</td><td>{memory.confidence.toFixed(2)}</td><td><Badge tone={memory.status === "candidate" ? "warning" : "success"}>{memory.status}</Badge></td></tr>)}</tbody></table></div>
-          </section>
+          <MemoryPanel
+            memories={memories}
+            busy={busy}
+            onCreate={(type, content, scope) =>
+              changeMemory(() => api.createMemory(type, content, scope), "记忆已创建")
+            }
+            onUpdate={(id, change) =>
+              changeMemory(() => api.updateMemory(id, change), "记忆已更新")
+            }
+            onDelete={(id) =>
+              changeMemory(() => api.deleteMemory(id), "记忆已删除")
+            }
+          />
         )}
 
         {page === "trace" && (
@@ -252,5 +276,52 @@ function ApprovalList({ tasks, busy, onDecide }: { tasks: ApprovalTask[]; busy: 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   if (tasks.length === 0) return <section className="panel empty"><h2>没有待审批任务</h2><p>处理 DRAFT 或 ESCALATE 邮件后，任务会出现在这里。</p></section>;
-  return <section className="stack">{tasks.map((task) => { const rawOriginal = task.request.payload.body ?? ""; const displayOriginal = rawOriginal.replace(/\n\n（已应用偏好：.*）\s*$/u, ""); const draft = drafts[task.thread_id] ?? displayOriginal; const isSend = task.request.action === "send_email"; return <article className="panel approval-card" key={task.task_id}><div className="section-heading"><div><h2>{isSend ? "发送邮件审批" : "高风险人工处理"}</h2><p>{task.request.payload.subject}</p><small>{task.thread_id}</small></div><Badge tone={task.request.risk_level === "high" ? "danger" : "warning"}>{task.request.risk_level}</Badge></div><div className="reason-row">{task.request.reason_codes.map((reason) => <Badge key={reason}>{reason}</Badge>)}</div>{isSend && <label>回复草稿<textarea rows={7} value={draft} onChange={(event) => setDrafts({ ...drafts, [task.thread_id]: event.target.value })} /></label>}<label>反馈（可选）<input value={feedback[task.thread_id] ?? ""} onChange={(event) => setFeedback({ ...feedback, [task.thread_id]: event.target.value })} placeholder="说明批准、修改或拒绝的原因" /></label><div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task, false, draft, feedback[task.thread_id] ?? "")}>{isSend ? "拒绝发送" : "暂不处理"}</button><button className="primary" disabled={busy} onClick={() => void onDecide(task, true, draft, feedback[task.thread_id] ?? "")}>{isSend ? "批准发送" : "确认已处理"}</button></div></article>; })}</section>;
+  return <section className="stack">{tasks.map((task) => { const rawOriginal = task.request.payload.body ?? ""; const displayOriginal = rawOriginal.replace(/\n\n（已应用偏好：.*）\s*$/u, ""); const draft = drafts[task.thread_id] ?? displayOriginal; const isSend = task.request.action === "send_email"; const evidence = task.request.memory_evidence ?? []; return <article className="panel approval-card" key={task.task_id}><div className="section-heading"><div><h2>{isSend ? "发送邮件审批" : "高风险人工处理"}</h2><p>{task.request.payload.subject}</p><small>{task.thread_id}</small></div><Badge tone={task.request.risk_level === "high" ? "danger" : "warning"}>{task.request.risk_level}</Badge></div><div className="reason-row">{task.request.reason_codes.map((reason) => <Badge key={reason}>{reason}</Badge>)}</div>{isSend && <label>回复草稿<textarea rows={7} value={draft} onChange={(event) => setDrafts({ ...drafts, [task.thread_id]: event.target.value })} /></label>}{evidence.length > 0 && <div className="memory-evidence"><strong>本次草稿使用的记忆</strong>{evidence.map((item) => <div key={item.memory_id}><div><Badge tone="info">{item.memory_type}</Badge><span>{item.content}</span></div><small>来源：{item.source_type} / {item.source_id}{item.score !== undefined ? ` · 匹配分 ${item.score.toFixed(2)}` : ""}</small></div>)}</div>}<label>反馈（可选）<input value={feedback[task.thread_id] ?? ""} onChange={(event) => setFeedback({ ...feedback, [task.thread_id]: event.target.value })} placeholder="说明批准、修改或拒绝的原因" /></label><div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task, false, draft, feedback[task.thread_id] ?? "")}>{isSend ? "拒绝发送" : "暂不处理"}</button><button className="primary" disabled={busy} onClick={() => void onDecide(task, true, draft, feedback[task.thread_id] ?? "")}>{isSend ? "批准发送" : "确认已处理"}</button></div></article>; })}</section>;
+}
+
+function MemoryPanel({
+  memories,
+  busy,
+  onCreate,
+  onUpdate,
+  onDelete,
+}: {
+  memories: MemoryRecord[];
+  busy: boolean;
+  onCreate: (type: "semantic" | "procedural", content: string, scope: "account" | "global") => Promise<void>;
+  onUpdate: (id: string, change: { content?: string; status?: "active" | "candidate" | "inactive" | "archived" }) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+}) {
+  const [type, setType] = useState<"semantic" | "procedural">("semantic");
+  const [scope, setScope] = useState<"account" | "global">("account");
+  const [content, setContent] = useState("");
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const typeNames: Record<string, string> = {
+    session: "会话记忆",
+    semantic: "语义记忆",
+    episodic: "情景记忆",
+    procedural: "程序记忆",
+  };
+
+  return <section className="stack">
+    <article className="panel memory-create">
+      <div className="section-heading"><div><h2>四层记忆系统</h2><p>会话记忆记录当前任务；语义记忆保存偏好；情景记忆保存历史案例；程序记忆保存稳定规则。</p></div><Badge tone="info">{memories.length} 条</Badge></div>
+      <div className="memory-form">
+        <label>记忆类型<select value={type} onChange={(event) => setType(event.target.value as "semantic" | "procedural")}><option value="semantic">语义记忆（偏好/事实）</option><option value="procedural">程序记忆（规则/流程）</option></select></label>
+        <label>适用范围<select value={scope} onChange={(event) => setScope(event.target.value as "account" | "global")}><option value="account">当前邮箱</option><option value="global">全部邮箱</option></select></label>
+      </div>
+      <label>明确告诉系统要记住什么<textarea rows={3} value={content} onChange={(event) => setContent(event.target.value)} placeholder="例如：回复老师时保持简洁、正式。" /></label>
+      <div className="actions"><button className="primary" disabled={busy || !content.trim()} onClick={async () => { await onCreate(type, content.trim(), scope); setContent(""); }}>新增记忆</button></div>
+    </article>
+    {memories.map((memory) => {
+      const draft = edits[memory.memory_id] ?? memory.content;
+      const active = memory.status === "active";
+      return <article className="panel memory-card" key={memory.memory_id}>
+        <div className="section-heading"><div className="reason-row"><Badge tone="info">{typeNames[memory.memory_type] ?? memory.memory_type}</Badge><Badge tone={memory.status === "candidate" ? "warning" : active ? "success" : "neutral"}>{memory.status}</Badge>{memory.account_id === null && <Badge>全局</Badge>}</div><small>v{memory.version} · 证据 {memory.evidence_count}</small></div>
+        <textarea rows={3} value={draft} onChange={(event) => setEdits({ ...edits, [memory.memory_id]: event.target.value })} />
+        <div className="memory-meta"><span>来源：{memory.source_type}</span><span>置信度：{memory.confidence.toFixed(2)}</span><span>重要度：{memory.importance.toFixed(2)}</span></div>
+        <div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDelete(memory.memory_id)}>删除</button><button className="secondary" disabled={busy} onClick={() => void onUpdate(memory.memory_id, { status: active ? "inactive" : "active" })}>{active ? "停用" : "启用"}</button><button className="primary" disabled={busy || !draft.trim() || draft === memory.content} onClick={() => void onUpdate(memory.memory_id, { content: draft.trim() })}>保存修改</button></div>
+      </article>;
+    })}
+  </section>;
 }

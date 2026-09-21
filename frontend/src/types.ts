@@ -81,16 +81,31 @@ export interface ApprovalTask {
       body?: string | null;
     };
     used_memories: string[];
+    memory_evidence?: Array<{
+      memory_id: string;
+      memory_type: string;
+      content: string;
+      score?: number;
+      source_type: string;
+      source_id: string;
+    }>;
   };
 }
 
 export interface MemoryRecord {
   memory_id: string;
+  account_id?: string | null;
   memory_type: string;
   content: string;
   source_type: string;
+  source_id: string;
   confidence: number;
+  importance: number;
   status: string;
+  version: number;
+  evidence_count: number;
+  structured_value: Record<string, unknown>;
+  score?: number;
 }
 
 export interface ApprovalDecision {

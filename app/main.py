@@ -11,7 +11,13 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api_schemas import ApprovalRequest, QQAccountBindRequest, StartRunRequest
+from app.api_schemas import (
+    ApprovalRequest,
+    MemoryCreateRequest,
+    MemoryUpdateRequest,
+    QQAccountBindRequest,
+    StartRunRequest,
+)
 from app.deepseek_model import DeepSeekModel, ModelProviderError
 from app.mock_model import MockModel
 from app.providers import MailProviderError
@@ -68,8 +74,8 @@ def create_app(
 
     application = FastAPI(
         title="MemFlow Mail API",
-        version="0.4.0",
-        description="阶段2本地邮件智能体 API；支持绑定一个 QQ 邮箱。",
+        version="0.5.0",
+        description="阶段3本地邮件智能体 API；支持分层、可解释、可管理的长期记忆。",
         lifespan=lifespan,
     )
     application.add_middleware(
@@ -86,7 +92,7 @@ def create_app(
         service = _service(request)
         return {
             "status": "ok",
-            "stage": "2",
+            "stage": "3",
             "provider": str(account["provider"]),
             "model": getattr(service.model, "provider_name", "mock"),
         }
@@ -182,6 +188,40 @@ def create_app(
     @application.get("/api/memories", tags=["memory"])
     def list_memories(request: Request) -> list[dict[str, Any]]:
         return _service(request).list_memories()
+
+    @application.post("/api/memories", status_code=201, tags=["memory"])
+    def create_memory(
+        payload: MemoryCreateRequest, request: Request
+    ) -> dict[str, Any]:
+        return _service(request).create_memory(**payload.model_dump())
+
+    @application.patch("/api/memories/{memory_id}", tags=["memory"])
+    def update_memory(
+        memory_id: str,
+        payload: MemoryUpdateRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        try:
+            return _service(request).update_memory(
+                memory_id,
+                content=payload.content,
+                status=payload.status,
+                importance=payload.importance,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.delete(
+        "/api/memories/{memory_id}", status_code=204, tags=["memory"]
+    )
+    def delete_memory(memory_id: str, request: Request) -> Response:
+        try:
+            _service(request).delete_memory(memory_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return Response(status_code=204)
 
     frontend_dist = Path(__file__).parents[1] / "frontend" / "dist"
     if frontend_dist.is_dir():

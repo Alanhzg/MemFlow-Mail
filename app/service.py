@@ -1,4 +1,4 @@
-"""阶段2应用服务。Stage 2 application service."""
+"""阶段3应用服务。Stage 3 application service."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ class MailWorkflowService:
             model=self.model,
             checkpointer=self.checkpointer,
             provider=self.provider,
-            memory_reader=self.repository.list_memories,
+            memory_reader=self.retrieve_memories,
             memory_writer=self.repository.create_candidate_memory,
         )
 
@@ -86,12 +86,30 @@ class MailWorkflowService:
         self.repository.upsert_memory(
             memory_id=memory["memory_id"],
             user_id="user-demo",
-            account_id=None,
+            account_id="account-mock",
             memory_type=memory["memory_type"],
             content=memory["content"],
             source_type="fixture",
             source_id=memory["source_id"],
             confidence=1.0,
+            structured_value={"contact_role": "teacher", "scope": "mock"},
+            importance=0.6,
+            status="active",
+        )
+        self.repository.upsert_memory(
+            memory_id="mem-policy-sensitive-action",
+            user_id="user-demo",
+            account_id=None,
+            memory_type="procedural",
+            content="涉及付款、账号、合同或转账的邮件必须人工处理，禁止自动发送。",
+            structured_value={
+                "rule_code": "SENSITIVE_ACTION_REQUIRES_REVIEW",
+                "action": "manual_review",
+            },
+            source_type="system_policy",
+            source_id="stage-3-policy-sensitive-action",
+            confidence=1.0,
+            importance=1.0,
             status="active",
         )
 
@@ -200,6 +218,69 @@ class MailWorkflowService:
         account = self.repository.get_mail_account()
         account_id = account["account_id"] if account else "account-mock"
         return self.repository.list_memories(account_id=account_id)
+
+    def retrieve_memories(
+        self,
+        user_id: str,
+        account_id: str | None,
+        email: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """为当前邮件检索有证据来源的相关记忆。"""
+
+        return self.repository.search_memories(
+            user_id=user_id,
+            account_id=account_id,
+            contact=email.get("from"),
+            query_text=f"{email.get('subject', '')} {email.get('body', '')}",
+        )
+
+    def create_memory(
+        self,
+        *,
+        memory_type: str,
+        content: str,
+        scope: str,
+    ) -> dict[str, Any]:
+        account = self.repository.get_mail_account()
+        current_account_id = (
+            account["account_id"] if account else self.provider.account_id
+        )
+        return self.repository.create_explicit_memory(
+            user_id="user-demo",
+            account_id=None if scope == "global" else current_account_id,
+            memory_type=memory_type,
+            content=content,
+        )
+
+    def update_memory(
+        self,
+        memory_id: str,
+        *,
+        content: str | None,
+        status: str | None,
+        importance: float | None,
+    ) -> dict[str, Any]:
+        self._ensure_memory_visible(memory_id)
+        return self.repository.update_memory(
+            memory_id,
+            content=content,
+            status=status,
+            importance=importance,
+        )
+
+    def delete_memory(self, memory_id: str) -> None:
+        self._ensure_memory_visible(memory_id)
+        self.repository.delete_memory(memory_id)
+
+    def _ensure_memory_visible(self, memory_id: str) -> None:
+        item = self.repository.get_memory(memory_id)
+        account = self.repository.get_mail_account()
+        account_id = account["account_id"] if account else self.provider.account_id
+        if item["user_id"] != "user-demo" or item["account_id"] not in {
+            None,
+            account_id,
+        }:
+            raise KeyError(f"未找到记忆：{memory_id}")
 
     def list_pending_approvals(self) -> list[dict[str, Any]]:
         """只展示当前邮箱账户的待审批任务，隔离历史 Mock 或其他账户。"""

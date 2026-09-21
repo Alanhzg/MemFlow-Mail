@@ -45,6 +45,21 @@ export const api = {
   runs: () => request<AgentRun[]>("/api/runs"),
   approvals: () => request<ApprovalTask[]>("/api/approvals"),
   memories: () => request<MemoryRecord[]>("/api/memories"),
+  createMemory: (memoryType: "semantic" | "procedural", content: string, scope: "account" | "global") =>
+    request<MemoryRecord>("/api/memories", {
+      method: "POST",
+      body: JSON.stringify({ memory_type: memoryType, content, scope }),
+    }),
+  updateMemory: (
+    memoryId: string,
+    change: { content?: string; status?: "active" | "candidate" | "inactive" | "archived"; importance?: number },
+  ) =>
+    request<MemoryRecord>(`/api/memories/${memoryId}`, {
+      method: "PATCH",
+      body: JSON.stringify(change),
+    }),
+  deleteMemory: (memoryId: string) =>
+    request<void>(`/api/memories/${memoryId}`, { method: "DELETE" }),
   startRun: (emailId: string) =>
     request<AgentRun>("/api/runs", {
       method: "POST",

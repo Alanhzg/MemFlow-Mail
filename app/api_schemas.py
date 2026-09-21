@@ -1,5 +1,7 @@
 """FastAPI 请求结构。Request schemas for the FastAPI layer."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from app.schemas import ApprovalDecision
@@ -33,3 +35,23 @@ class QQAccountBindRequest(BaseModel):
         if not normalized.endswith(("@qq.com", "@foxmail.com")) or "@" not in normalized:
             raise ValueError("阶段2当前只支持 QQ 邮箱或 Foxmail 地址")
         return normalized
+
+
+class MemoryCreateRequest(BaseModel):
+    """用户明确创建的长期偏好或规则。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    memory_type: Literal["semantic", "procedural"]
+    content: str = Field(min_length=1, max_length=2000)
+    scope: Literal["global", "account"] = "account"
+
+
+class MemoryUpdateRequest(BaseModel):
+    """编辑、启用或停用一条已有记忆。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: str | None = Field(default=None, min_length=1, max_length=2000)
+    status: Literal["active", "candidate", "inactive", "archived"] | None = None
+    importance: float | None = Field(default=None, ge=0, le=1)

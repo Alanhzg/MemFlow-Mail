@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "memflow-mail"
-version = "0.4.0"
-description = "MemFlow Mail stage 2: a FastAPI and React QQ email agent"
+version = "0.5.0"
+description = "MemFlow Mail stage 3: a FastAPI and React email agent with hierarchical memory"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -106,6 +107,48 @@ class SQLiteRepository:
                 WHERE internet_message_id IS NOT NULL AND internet_message_id != '';
                 """
             )
+            self._upgrade_memory_schema(connection)
+
+    @staticmethod
+    def _upgrade_memory_schema(connection: sqlite3.Connection) -> None:
+        """为旧数据库增量补齐阶段3字段，并建立 SQLite FTS 索引。"""
+
+        columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(memories)").fetchall()
+        }
+        additions = {
+            "structured_value": "TEXT NOT NULL DEFAULT '{}'",
+            "fingerprint": "TEXT",
+            "importance": "REAL NOT NULL DEFAULT 0.5",
+            "valid_from": "TEXT",
+            "valid_to": "TEXT",
+            "version": "INTEGER NOT NULL DEFAULT 1",
+            "evidence_count": "INTEGER NOT NULL DEFAULT 1",
+        }
+        for name, definition in additions.items():
+            if name not in columns:
+                connection.execute(
+                    f"ALTER TABLE memories ADD COLUMN {name} {definition}"
+                )
+        connection.executescript(
+            """
+            CREATE INDEX IF NOT EXISTS idx_memories_scope
+            ON memories(user_id, account_id, memory_type, status);
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_memories_fingerprint
+            ON memories(user_id, account_id, memory_type, fingerprint)
+            WHERE fingerprint IS NOT NULL AND fingerprint != '';
+
+            CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts
+            USING fts5(memory_id UNINDEXED, content, tokenize='unicode61');
+            """
+        )
+        # 初始化时重建小规模本地全文索引，避免迁移后的旧记录缺失。
+        connection.execute("DELETE FROM memories_fts")
+        connection.execute(
+            "INSERT INTO memories_fts(memory_id, content) SELECT memory_id, content FROM memories"
+        )
 
     def save_mail_account(
         self,
@@ -339,6 +382,7 @@ class SQLiteRepository:
                 """,
                 values,
             )
+        self._upsert_session_memory(state, status)
 
     def save_pending_approval(
         self, thread_id: str, request: dict[str, Any]
@@ -431,35 +475,183 @@ class SQLiteRepository:
         source_id: str,
         confidence: float,
         status: str,
-    ) -> None:
+        structured_value: dict[str, Any] | None = None,
+        fingerprint: str | None = None,
+        importance: float = 0.5,
+        valid_from: str | None = None,
+        valid_to: str | None = None,
+        version: int = 1,
+        evidence_count: int = 1,
+    ) -> dict[str, Any]:
+        """新增或更新一条带来源、版本和结构化值的记忆。"""
+
         now = _now()
         with self._connect() as connection:
             connection.execute(
                 """
                 INSERT INTO memories (
                     memory_id, user_id, account_id, memory_type, content,
-                    source_type, source_id, confidence, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    source_type, source_id, confidence, status, created_at, updated_at,
+                    structured_value, fingerprint, importance, valid_from, valid_to,
+                    version, evidence_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(source_id) DO UPDATE SET
+                    account_id=excluded.account_id,
+                    memory_type=excluded.memory_type,
                     content=excluded.content,
                     confidence=excluded.confidence,
                     status=excluded.status,
+                    structured_value=excluded.structured_value,
+                    fingerprint=excluded.fingerprint,
+                    importance=excluded.importance,
+                    valid_from=excluded.valid_from,
+                    valid_to=excluded.valid_to,
+                    version=excluded.version,
+                    evidence_count=excluded.evidence_count,
                     updated_at=excluded.updated_at
                 """,
                 (
                     memory_id, user_id, account_id, memory_type, content,
                     source_type, source_id, confidence, status, now, now,
+                    json.dumps(structured_value or {}, ensure_ascii=False),
+                    fingerprint, importance, valid_from or now, valid_to,
+                    version, evidence_count,
                 ),
             )
+            row = connection.execute(
+                "SELECT * FROM memories WHERE source_id=?", (source_id,)
+            ).fetchone()
+            assert row is not None
+            memory_id = row["memory_id"]
+            connection.execute("DELETE FROM memories_fts WHERE memory_id=?", (memory_id,))
+            connection.execute(
+                "INSERT INTO memories_fts(memory_id, content) VALUES (?, ?)",
+                (memory_id, content),
+            )
+        return self.get_memory(memory_id)
+
+    def _upsert_session_memory(self, state: dict[str, Any], run_status: str) -> None:
+        """把当前线程摘要保存为短生命周期会话记忆。"""
+
+        thread_id = state["thread_id"]
+        source_id = f"run:{thread_id}"
+        self.upsert_memory(
+            memory_id=f"mem-{uuid5(NAMESPACE_URL, source_id).hex[:12]}",
+            user_id=state["user_id"],
+            account_id=state.get("account_id"),
+            memory_type="session",
+            content=f"邮件线程：{state['email'].get('subject', '(无主题)')}",
+            structured_value={
+                "thread_id": thread_id,
+                "email_id": state["email"].get("message_id"),
+                "contact": state["email"].get("from"),
+                "classification": state.get("classification"),
+                "risk_level": state.get("risk_level"),
+                "run_status": run_status,
+            },
+            source_type="agent_run",
+            source_id=source_id,
+            confidence=1.0,
+            importance=0.4,
+            status="active" if run_status == "pending_approval" else "archived",
+            valid_to=None if run_status == "pending_approval" else _now(),
+        )
+
+    @staticmethod
+    def _memory_row(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["structured_value"] = json.loads(item.get("structured_value") or "{}")
+        return item
+
+    def get_memory(self, memory_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM memories WHERE memory_id=?", (memory_id,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"未找到记忆：{memory_id}")
+        return self._memory_row(row)
 
     def create_candidate_memory(self, state: dict[str, Any]) -> None:
+        """把审批结果写成情景记忆，并将修改或反馈累积为候选语义记忆。"""
+
         approval = state.get("approval", {})
+        if not approval:
+            return
+        thread_id = state["thread_id"]
+        email = state["email"]
+        contact = email.get("from")
+        episode_source = f"approval:{thread_id}:episode"
+        self.upsert_memory(
+            memory_id=f"mem-{uuid5(NAMESPACE_URL, episode_source).hex[:12]}",
+            user_id=state["user_id"],
+            account_id=state.get("account_id"),
+            memory_type="episodic",
+            content=(
+                f"处理来自 {email.get('from_name') or contact or '未知联系人'} 的"
+                f"“{email.get('subject', '(无主题)')}”：{approval['decision']}"
+            ),
+            structured_value={
+                "thread_id": thread_id,
+                "contact": contact,
+                "contact_name": email.get("from_name"),
+                "subject": email.get("subject"),
+                "classification": state.get("classification"),
+                "decision": approval["decision"],
+                "draft": state.get("draft"),
+                "feedback": approval.get("feedback"),
+            },
+            source_type="approval",
+            source_id=episode_source,
+            confidence=1.0,
+            importance=0.65,
+            status="active",
+        )
         feedback = approval.get("feedback")
         edited_draft = approval.get("edited_draft")
         if not feedback and not edited_draft:
             return
-        content = feedback or f"用户修改后的回复示例：{edited_draft}"
-        source_id = f"approval:{state['thread_id']}"
+        content = (
+            f"回复 {email.get('from_name') or contact or '该联系人'} 时：{feedback}"
+            if feedback
+            else f"用户修改后的回复示例：{edited_draft}"
+        )
+        normalized = re.sub(r"\s+", " ", content.strip().lower())
+        fingerprint = uuid5(NAMESPACE_URL, normalized).hex
+        with self._connect() as connection:
+            existing = connection.execute(
+                """
+                SELECT * FROM memories
+                WHERE user_id=? AND account_id IS ? AND memory_type='semantic'
+                  AND fingerprint=? AND status != 'deleted'
+                """,
+                (state["user_id"], state.get("account_id"), fingerprint),
+            ).fetchone()
+        if existing is not None:
+            item = self._memory_row(existing)
+            structured = item["structured_value"]
+            sources = list(structured.get("source_thread_ids", []))
+            if thread_id not in sources:
+                sources.append(thread_id)
+            structured["source_thread_ids"] = sources
+            self.upsert_memory(
+                memory_id=item["memory_id"],
+                user_id=item["user_id"],
+                account_id=item["account_id"],
+                memory_type="semantic",
+                content=content,
+                structured_value=structured,
+                fingerprint=fingerprint,
+                source_type=item["source_type"],
+                source_id=item["source_id"],
+                confidence=min(0.95, float(item["confidence"]) + 0.15),
+                importance=min(1.0, float(item["importance"]) + 0.05),
+                status="candidate",
+                version=int(item["version"]) + 1,
+                evidence_count=int(item["evidence_count"]) + 1,
+            )
+            return
+        source_id = f"approval:{thread_id}:preference"
         memory_id = f"mem-{uuid5(NAMESPACE_URL, source_id).hex[:12]}"
         self.upsert_memory(
             memory_id=memory_id,
@@ -467,21 +659,185 @@ class SQLiteRepository:
             account_id=state.get("account_id"),
             memory_type="semantic",
             content=content,
+            structured_value={
+                "contact": contact,
+                "contact_name": email.get("from_name"),
+                "source_thread_ids": [thread_id],
+            },
+            fingerprint=fingerprint,
             source_type="approval_feedback",
             source_id=source_id,
             confidence=0.4,
+            importance=0.55,
             status="candidate",
         )
 
     def list_memories(
-        self, user_id: str = "user-demo", account_id: str | None = None
+        self,
+        user_id: str = "user-demo",
+        account_id: str | None = None,
+        *,
+        memory_type: str | None = None,
+        status: str | None = None,
     ) -> list[dict[str, Any]]:
         query = "SELECT * FROM memories WHERE user_id=? AND status != 'deleted'"
         params: list[Any] = [user_id]
         if account_id is not None:
             query += " AND (account_id=? OR account_id IS NULL)"
             params.append(account_id)
-        query += " ORDER BY created_at"
+        if memory_type:
+            query += " AND memory_type=?"
+            params.append(memory_type)
+        if status:
+            query += " AND status=?"
+            params.append(status)
+        query += " ORDER BY updated_at DESC"
         with self._connect() as connection:
             rows = connection.execute(query, params).fetchall()
-        return [dict(row) for row in rows]
+        return [self._memory_row(row) for row in rows]
+
+    def search_memories(
+        self,
+        *,
+        user_id: str,
+        account_id: str | None,
+        contact: str | None,
+        query_text: str,
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """使用范围过滤、FTS/文本匹配、联系人和记忆类型综合排序。"""
+
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM memories
+                WHERE user_id=?
+                  AND (account_id=? OR account_id IS NULL)
+                  AND memory_type IN ('semantic', 'episodic', 'procedural')
+                  AND status IN ('active', 'candidate')
+                  AND (valid_to IS NULL OR valid_to > ?)
+                """,
+                (user_id, account_id, _now()),
+            ).fetchall()
+            fts_ids: set[str] = set()
+            terms = [
+                item for item in re.findall(r"[\w@.]+", query_text.lower()) if len(item) > 1
+            ][:8]
+            if terms:
+                expression = " OR ".join(f'"{item.replace(chr(34), "")}"' for item in terms)
+                try:
+                    fts_ids = {
+                        row["memory_id"]
+                        for row in connection.execute(
+                            "SELECT memory_id FROM memories_fts WHERE memories_fts MATCH ?",
+                            (expression,),
+                        ).fetchall()
+                    }
+                except sqlite3.OperationalError:
+                    fts_ids = set()
+
+        normalized_contact = (contact or "").lower()
+        normalized_query = query_text.lower()
+        scored: list[dict[str, Any]] = []
+        now = datetime.now(timezone.utc)
+        for row in rows:
+            item = self._memory_row(row)
+            structured = item["structured_value"]
+            item_contact = str(structured.get("contact") or "").lower()
+            score = float(item["confidence"]) * 0.4 + float(item["importance"]) * 0.25
+            score += {"procedural": 0.18, "semantic": 0.15, "episodic": 0.08}.get(
+                item["memory_type"], 0
+            )
+            score += 0.1 if item["account_id"] == account_id else 0.04
+            if normalized_contact and item_contact == normalized_contact:
+                score += 0.45
+            if item["memory_id"] in fts_ids or (
+                normalized_query and normalized_query in item["content"].lower()
+            ):
+                score += 0.18
+            if item["status"] == "candidate":
+                score -= 0.12
+            # 越新的历史案例权重越高，180 天后仍保留少量时间分。
+            updated_at = datetime.fromisoformat(item["updated_at"])
+            age_days = max(0.0, (now - updated_at).total_seconds() / 86400)
+            score += max(0.02, 0.12 * (1 - min(age_days, 180) / 180))
+            item["score"] = round(score, 4)
+            scored.append(item)
+        scored.sort(key=lambda item: (item["score"], item["updated_at"]), reverse=True)
+        return scored[:limit]
+
+    def create_explicit_memory(
+        self,
+        *,
+        user_id: str,
+        account_id: str | None,
+        memory_type: str,
+        content: str,
+    ) -> dict[str, Any]:
+        """保存用户明确输入的偏好或规则，赋予最高初始置信度。"""
+
+        source_id = f"user:{uuid5(NAMESPACE_URL, f'{user_id}:{account_id}:{memory_type}:{content}:{_now()}').hex}"
+        return self.upsert_memory(
+            memory_id=f"mem-{uuid5(NAMESPACE_URL, source_id).hex[:12]}",
+            user_id=user_id,
+            account_id=account_id,
+            memory_type=memory_type,
+            content=content.strip(),
+            structured_value={"scope": "global" if account_id is None else "account"},
+            source_type="user_explicit",
+            source_id=source_id,
+            confidence=1.0,
+            importance=1.0,
+            status="active",
+        )
+
+    def update_memory(
+        self,
+        memory_id: str,
+        *,
+        content: str | None = None,
+        status: str | None = None,
+        importance: float | None = None,
+    ) -> dict[str, Any]:
+        """编辑、启用或停用记忆，并保留版本递增。"""
+
+        current = self.get_memory(memory_id)
+        next_content = content.strip() if content is not None else current["content"]
+        next_status = status or current["status"]
+        if not next_content:
+            raise ValueError("记忆内容不能为空")
+        if next_status not in {"active", "candidate", "inactive", "archived"}:
+            raise ValueError("无效的记忆状态")
+        return self.upsert_memory(
+            memory_id=current["memory_id"],
+            user_id=current["user_id"],
+            account_id=current["account_id"],
+            memory_type=current["memory_type"],
+            content=next_content,
+            structured_value=current["structured_value"],
+            fingerprint=current["fingerprint"],
+            source_type=current["source_type"],
+            source_id=current["source_id"],
+            confidence=current["confidence"],
+            importance=importance if importance is not None else current["importance"],
+            status=next_status,
+            valid_from=current["valid_from"],
+            valid_to=current["valid_to"],
+            version=int(current["version"]) + 1,
+            evidence_count=current["evidence_count"],
+        )
+
+    def delete_memory(self, memory_id: str) -> None:
+        """软删除记忆，保留审计记录但不再参与检索。"""
+
+        current = self.get_memory(memory_id)
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE memories
+                SET status='deleted', version=version+1, updated_at=?
+                WHERE memory_id=?
+                """,
+                (_now(), memory_id),
+            )
+            connection.execute("DELETE FROM memories_fts WHERE memory_id=?", (memory_id,))

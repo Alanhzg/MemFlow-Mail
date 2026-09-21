@@ -1,9 +1,9 @@
-# MemFlow Mail（阶段2：单 QQ 邮箱接入）
+# MemFlow Mail（阶段3：分层长期记忆）
 
-MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支在阶段1的
-FastAPI + React 单机 MVP 上接入一个真实 QQ 邮箱。系统通过 IMAP 增量读取
-未读邮件，通过 SMTP 回复邮件；任何真实发送都必须先经过 HITL 人工审批。
-模型仍使用可重复的 MockModel，不依赖外部模型 API。
+MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支在单 QQ 邮箱、
+FastAPI + React、HITL 审批和可选 DeepSeek 草稿的基础上，实现阶段3四层
+记忆系统。记忆存储在本地 SQLite 中，并通过 FTS、联系人、账户范围、置信度
+和重要度进行可解释检索；任何真实发送仍必须先经过人工审批。
 
 ## 技术栈
 
@@ -11,6 +11,7 @@ FastAPI + React 单机 MVP 上接入一个真实 QQ 邮箱。系统通过 IMAP �
 - FastAPI + Uvicorn
 - LangGraph + SQLite Checkpointer
 - SQLite 业务仓库
+- SQLite FTS5 全文检索
 - Pydantic / Pydantic Settings
 - Python IMAP / SMTP / email
 - Cryptography Fernet 凭据加密
@@ -29,8 +30,10 @@ MailWorkflowService
    ├── MockMailProvider / QQMailProvider
    ├── LangGraph
    │      └── SQLite Checkpointer
+   ├── Memory Retrieval / Update
    └── SQLiteRepository
           ├── agent_runs / approval_tasks / memories
+          ├── memories_fts
           ├── mail_accounts / mail_sync_states
           └── mail_messages
 ```
@@ -47,6 +50,11 @@ MailWorkflowService
 - 编辑、批准或拒绝回复草稿；
 - 从 SQLite 检查点恢复 HITL；
 - 用户修改或反馈形成候选记忆；
+- 四类记忆结构化区分：会话、语义、情景、程序；
+- 按用户、邮箱账户和联系人隔离并召回历史案例；
+- 重复反馈自动累积证据并提高候选偏好的置信度；
+- 明确新增、编辑、启用、停用和软删除长期记忆；
+- 审批草稿展示本次使用的记忆及其来源；
 - 查看结构化执行轨迹；
 - FastAPI 自动生成 OpenAPI 文档；
 - React 开发模式支持热更新；
@@ -216,6 +224,9 @@ http://127.0.0.1:8000
 | GET | `/api/approvals` | 查看待审批任务 |
 | POST | `/api/approvals/{thread_id}/decision` | 批准或拒绝 |
 | GET | `/api/memories` | 查看用户记忆 |
+| POST | `/api/memories` | 新增明确偏好或规则 |
+| PATCH | `/api/memories/{memory_id}` | 编辑、启用或停用记忆 |
+| DELETE | `/api/memories/{memory_id}` | 软删除记忆 |
 
 ## 测试与构建
 
@@ -227,15 +238,18 @@ npm.cmd run build
 
 ## 阶段边界
 
-当前实现范围是阶段2的单 QQ 邮箱版本，不包含：
+当前实现范围是阶段3的本地分层记忆版本，不包含：
 
 - 网易、Gmail、Outlook 或多邮箱统一收件箱；
 - 附件内容下载和解析（只保存名称、类型和大小）；
 - 自动发送或绕过 HITL；
 - 使用 DeepSeek 自动判断或降低高风险邮件等级；
 - PostgreSQL、向量数据库、Celery、Kafka 或 Docker；
-- 阶段3四层记忆系统；
 - 阶段4定义的正式生产前端。
+
+阶段3仍刻意使用 SQLite + FTS5，不引入向量数据库。当前检索适合单用户、
+单 QQ 邮箱的本地 MVP；后续扩展多邮箱时可继续沿用 `user_id + account_id`
+的隔离字段。
 
 代码级验收与离线测试不需要真实授权码。最终的真实 QQ 联调验收需要用户
 在本机页面中自行输入授权码；授权码不应粘贴到聊天、源码或 Git 提交中。

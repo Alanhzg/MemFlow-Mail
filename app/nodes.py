@@ -48,14 +48,19 @@ def make_triage_email(model: MockModel):
 
 
 def make_retrieve_memory(
-    memory_reader: Callable[[str, str | None], list[dict[str, Any]]] | None = None,
+    memory_reader: Callable[
+        [str, str | None, dict[str, Any]], list[dict[str, Any]]
+    ]
+    | None = None,
 ):
     """创建可注入 SQLite 记忆读取器的检索节点。"""
 
     def retrieve_memory(state: MailAgentState) -> dict[str, Any]:
-        # 阶段0继续使用固定数据；阶段1从 SQLite 读取。
+        # 阶段0继续使用固定数据；阶段3按账户、联系人和邮件内容检索。
         memories = (
-            memory_reader(state["user_id"], state.get("account_id"))
+            memory_reader(
+                state["user_id"], state.get("account_id"), dict(state["email"])
+            )
             if memory_reader
             else [dict(item) for item in MOCK_MEMORIES]
         )
@@ -93,6 +98,17 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
         },
         "used_memories": [
             item["memory_id"] for item in state.get("retrieved_memories", [])
+        ],
+        "memory_evidence": [
+            {
+                "memory_id": item["memory_id"],
+                "memory_type": item["memory_type"],
+                "content": item["content"],
+                "score": item.get("score", 1.0),
+                "source_type": item.get("source_type", "fixture"),
+                "source_id": item.get("source_id"),
+            }
+            for item in state.get("retrieved_memories", [])
         ],
     }
     # interrupt 会保存检查点；恢复时返回 Command(resume=...) 中的数据。
@@ -160,7 +176,9 @@ def make_update_memory(
             memory_writer(dict(state))
         return {
             "trace_events": _event(
-                "update_memory", candidate_memory_created=candidate_created
+                "update_memory",
+                episodic_memory_created=bool(approval),
+                candidate_memory_created=candidate_created,
             )
         }
 
