@@ -3,10 +3,11 @@
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.mock_model import MockModel
 
 
 def _client(tmp_path):
-    return TestClient(create_app(tmp_path / "api.sqlite3"))
+    return TestClient(create_app(tmp_path / "api.sqlite3", model=MockModel()))
 
 
 def test_health_and_mock_messages(tmp_path):
@@ -15,7 +16,12 @@ def test_health_and_mock_messages(tmp_path):
         messages = client.get("/api/messages")
 
     assert health.status_code == 200
-    assert health.json() == {"status": "ok", "stage": "1", "provider": "mock"}
+    assert health.json() == {
+        "status": "ok",
+        "stage": "2",
+        "provider": "mock",
+        "model": "mock",
+    }
     assert messages.status_code == 200
     assert len(messages.json()) == 4
 
@@ -75,3 +81,26 @@ def test_unknown_message_returns_404(tmp_path):
 
     assert response.status_code == 404
 
+
+def test_unbound_qq_account_status_and_sync_error(tmp_path):
+    with _client(tmp_path) as client:
+        account = client.get("/api/mail/account")
+        sync = client.post("/api/mail/sync")
+
+    assert account.status_code == 200
+    assert account.json()["connected"] is False
+    assert sync.status_code == 409
+    assert sync.json()["detail"] == "尚未绑定 QQ 邮箱"
+
+
+def test_rejects_non_qq_account_before_connection(tmp_path):
+    with _client(tmp_path) as client:
+        response = client.post(
+            "/api/mail/account",
+            json={
+                "email_address": "person@example.com",
+                "authorization_code": "not-a-real-secret",
+            },
+        )
+
+    assert response.status_code == 422

@@ -115,19 +115,22 @@ def make_execute_mock_action(provider: MailProvider | None = None):
     def execute_mock_action(state: MailAgentState) -> dict[str, Any]:
         approval = state["approval"]
         is_send = state["classification"] == "DRAFT"
-        # 仅批准的 DRAFT 被视为已发送，实际不会连接任何邮箱。
+        # 只有批准的 DRAFT 才能调用 Provider；真实 Provider 会在此处发送。
         if approval["decision"] == "approve" and is_send:
             result = provider.send_reply(
                 {
+                    "account_id": state["account_id"],
                     "to": state["email"]["from"],
                     "subject": f"Re: {state['email']['subject']}",
                     "body": state["draft"],
+                    "in_reply_to": state["email"].get("internet_message_id"),
+                    "references": state["email"].get("references", []),
                 },
                 idempotency_key=f"{state['thread_id']}:send_email",
             )
         else:
             result = {
-                "provider": "mock",
+                "provider": getattr(provider, "provider_name", "unknown"),
                 "executed": False,
                 "status": "skipped",
                 "message_id": None,

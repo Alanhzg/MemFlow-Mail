@@ -7,11 +7,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api_schemas import ApprovalRequest, StartRunRequest
+from app.api_schemas import ApprovalRequest, QQAccountBindRequest, StartRunRequest
+from app.deepseek_model import DeepSeekModel, ModelProviderError
+from app.mock_model import MockModel
+from app.providers import MailProviderError
 from app.service import MailWorkflowService
 from app.settings import Settings
 
@@ -22,7 +25,29 @@ def _service(request: Request) -> MailWorkflowService:
     return request.app.state.workflow_service
 
 
-def create_app(db_path: str | Path | None = None) -> FastAPI:
+def _configured_model(settings: Settings) -> MockModel:
+    """根据本机配置选择 Mock 或 DeepSeek，不向前端暴露 API Key。"""
+
+    provider = settings.model_provider.strip().lower()
+    if provider == "mock":
+        return MockModel()
+    if provider != "deepseek":
+        raise ValueError("MEMFLOW_MODEL_PROVIDER 只支持 mock 或 deepseek")
+    if settings.deepseek_api_key is None:
+        raise ValueError("启用 DeepSeek 时必须设置 MEMFLOW_DEEPSEEK_API_KEY")
+    return DeepSeekModel(
+        api_key=settings.deepseek_api_key.get_secret_value(),
+        model=settings.deepseek_model,
+        base_url=settings.deepseek_base_url,
+        timeout_seconds=settings.deepseek_timeout_seconds,
+    )
+
+
+def create_app(
+    db_path: str | Path | None = None,
+    *,
+    model: MockModel | None = None,
+) -> FastAPI:
     """创建可用于本地运行和测试的 FastAPI 应用。"""
 
     settings = Settings()
@@ -30,15 +55,21 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.workflow_service = MailWorkflowService(
-            db_path or settings.db_path
+            db_path or settings.db_path,
+            credential_key_path=(
+                Path(db_path).with_name("credential.key")
+                if db_path is not None
+                else settings.credential_key_path
+            ),
+            model=model or _configured_model(settings),
         )
         yield
         application.state.workflow_service.close()
 
     application = FastAPI(
         title="MemFlow Mail API",
-        version="0.3.0",
-        description="阶段1本地邮件智能体 API；只处理模拟邮件。",
+        version="0.4.0",
+        description="阶段2本地邮件智能体 API；支持绑定一个 QQ 邮箱。",
         lifespan=lifespan,
     )
     application.add_middleware(
@@ -50,8 +81,54 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     )
 
     @application.get("/api/health", tags=["system"])
-    def health() -> dict[str, str]:
-        return {"status": "ok", "stage": "1", "provider": "mock"}
+    def health(request: Request) -> dict[str, str]:
+        account = _service(request).account_status()
+        service = _service(request)
+        return {
+            "status": "ok",
+            "stage": "2",
+            "provider": str(account["provider"]),
+            "model": getattr(service.model, "provider_name", "mock"),
+        }
+
+    @application.get("/api/mail/account", tags=["mail"])
+    def get_mail_account(request: Request) -> dict[str, Any]:
+        return _service(request).account_status()
+
+    @application.post("/api/mail/account", status_code=201, tags=["mail"])
+    def bind_mail_account(
+        payload: QQAccountBindRequest, request: Request
+    ) -> dict[str, Any]:
+        try:
+            return _service(request).bind_qq_account(
+                payload.email_address,
+                payload.authorization_code.get_secret_value(),
+            )
+        except MailProviderError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @application.delete("/api/mail/account", status_code=204, tags=["mail"])
+    def unbind_mail_account(request: Request) -> Response:
+        _service(request).unbind_qq_account()
+        return Response(status_code=204)
+
+    @application.post("/api/mail/account/test", tags=["mail"])
+    def test_mail_account(request: Request) -> dict[str, Any]:
+        try:
+            return _service(request).test_mail_connection()
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except MailProviderError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @application.post("/api/mail/sync", tags=["mail"])
+    def sync_mail(request: Request) -> dict[str, Any]:
+        try:
+            return _service(request).sync_messages()
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except MailProviderError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @application.get("/api/messages", tags=["mail"])
     def list_messages(request: Request) -> list[dict[str, Any]]:
@@ -64,6 +141,8 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             result = service.start(payload.email_id, thread_id=payload.thread_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ModelProviderError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
         return service.repository.get_run(result["thread_id"])
 
     @application.get("/api/runs", tags=["workflow"])
@@ -79,7 +158,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     @application.get("/api/approvals", tags=["approval"])
     def list_approvals(request: Request) -> list[dict[str, Any]]:
-        return _service(request).repository.list_pending_approvals()
+        return _service(request).list_pending_approvals()
 
     @application.post(
         "/api/approvals/{thread_id}/decision", tags=["approval"]
@@ -96,11 +175,13 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except MailProviderError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
         return service.repository.get_run(thread_id)
 
     @application.get("/api/memories", tags=["memory"])
     def list_memories(request: Request) -> list[dict[str, Any]]:
-        return _service(request).repository.list_memories(account_id="account-mock")
+        return _service(request).list_memories()
 
     frontend_dist = Path(__file__).parents[1] / "frontend" / "dist"
     if frontend_dist.is_dir():
@@ -122,4 +203,3 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
 
 app = create_app()
-

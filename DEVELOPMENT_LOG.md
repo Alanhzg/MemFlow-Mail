@@ -110,3 +110,45 @@
 - `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
 - npm 审计：0 个已知漏洞。
 - FastAPI `/api/health` 返回 200，根地址成功提供 React 页面。
+
+## 2026-09-21 09:55:28 +08:00
+
+### 阶段2单 QQ 邮箱接入
+
+- 按开发路线阶段2启动真实邮箱接入，当前范围限定为一个 QQ/foxmail 账户。
+- 新增统一 MailProvider 方法以及 QQ IMAP/SMTP SSL Provider。
+- 按 UID 增量读取未读邮件，并结合账户、UID 和 Message-ID 去重。
+- 支持中文主题和正文、HTML 纯文本化、线程头以及附件元数据解析。
+- 回复邮件保留 In-Reply-To 和 References，且 SMTP 发送仍只能由 HITL 批准触发。
+- 新增 QQ 账户绑定、无发送连接测试、同步、状态查询和解绑 API。
+- 授权码使用 Fernet 加密入库，密钥独立保存在 Git 忽略的数据目录。
+- 新增 React 邮箱连接页、同步状态、脱敏邮箱展示和解绑操作。
+- 新增解析、加密、去重、认证失败、审批前不发送和线程回复测试。
+- 更新 Windows 使用说明和 QQ 邮箱官方帮助入口。
+
+### 验证
+
+- `uv run pytest --basetemp data/pytest-20260921-stage2-final2 -p no:cacheprovider`：
+  35 项测试全部通过（2.62 秒）。
+- `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
+- 尚未使用用户真实 QQ 授权码，因此真实服务器连接、收信和发信验收待本机联调。
+
+## 2026-09-21 10:36:07 +08:00
+
+### 阶段2体验修复与可选 DeepSeek
+
+- 定位审批中心的高风险任务为阶段1遗留的 mock-004 付款模拟邮件。
+- 审批列表改为按当前邮箱账户隔离，QQ 模式不再混入历史 Mock 审批。
+- 高风险审批增加邮件主题，并使用“确认已处理”等更准确的按钮文案。
+- 移除 Mock 草稿末尾“已应用偏好”的括号备注，旧任务也在界面隐藏该备注。
+- 新增可选 DeepSeek 草稿模型；API Key 只从本机 .env 读取。
+- DeepSeek 结合发件人、主题、正文和可见记忆生成草稿，安全分类仍使用确定性规则。
+- 刷新数据按钮增加禁用态、“正在刷新”和带时间的成功反馈。
+- 账户页面和侧边栏显示当前使用 DeepSeek 或 MockModel。
+
+### 验证
+
+- `uv run pytest --basetemp data/pytest-20260921-deepseek-final -p no:cacheprovider`：
+  39 项测试全部通过（3.07 秒）。
+- `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
+- DeepSeek 使用模拟 HTTP 响应完成离线测试；真实 Key 联调由用户在本机配置。

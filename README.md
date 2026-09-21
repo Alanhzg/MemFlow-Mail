@@ -1,8 +1,9 @@
-# MemFlow Mail（阶段1：FastAPI + React 单机 MVP）
+# MemFlow Mail（阶段2：单 QQ 邮箱接入）
 
-MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支是阶段1的技术栈升级：
-使用 FastAPI 提供 REST API，使用 React + TypeScript + Vite 提供前端工作台。
-系统仍然只处理合成邮件，不连接真实邮箱或外部模型 API。
+MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支在阶段1的
+FastAPI + React 单机 MVP 上接入一个真实 QQ 邮箱。系统通过 IMAP 增量读取
+未读邮件，通过 SMTP 回复邮件；任何真实发送都必须先经过 HITL 人工审批。
+模型仍使用可重复的 MockModel，不依赖外部模型 API。
 
 ## 技术栈
 
@@ -11,6 +12,8 @@ MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支是�
 - LangGraph + SQLite Checkpointer
 - SQLite 业务仓库
 - Pydantic / Pydantic Settings
+- Python IMAP / SMTP / email
+- Cryptography Fernet 凭据加密
 - React 19 + TypeScript + Vite
 - Pytest + FastAPI TestClient
 
@@ -23,18 +26,22 @@ React + TypeScript
 FastAPI Application
         ↓
 MailWorkflowService
-   ├── MockMailProvider
+   ├── MockMailProvider / QQMailProvider
    ├── LangGraph
    │      └── SQLite Checkpointer
    └── SQLiteRepository
-          ├── agent_runs
-          ├── approval_tasks
-          └── memories
+          ├── agent_runs / approval_tasks / memories
+          ├── mail_accounts / mail_sync_states
+          └── mail_messages
 ```
 
 ## 当前能力
 
-- 浏览四类模拟邮件；
+- 未绑定时浏览四类模拟邮件；
+- 绑定一个 QQ/foxmail 邮箱并执行无发送连接测试；
+- 按 IMAP UID 增量获取未读邮件；
+- 按账户、UID 和 Message-ID 去重；
+- 解析中文主题、纯文本/HTML 正文、线程头和附件元数据；
 - 启动 LangGraph 邮件处理；
 - 输出 `IGNORE / NOTIFY / DRAFT / ESCALATE`；
 - 编辑、批准或拒绝回复草稿；
@@ -44,6 +51,11 @@ MailWorkflowService
 - FastAPI 自动生成 OpenAPI 文档；
 - React 开发模式支持热更新；
 - React 生产构建可由 FastAPI 同源托管。
+- 授权码使用 Fernet 加密，密钥与数据库分离保存；
+- 解绑时删除凭据、同步状态和本地邮件副本；
+- 断网或认证失败时返回可理解且不包含凭据的错误。
+- 可选使用 DeepSeek 根据发件人、来信内容和记忆生成个性化草稿；
+- 安全分类始终保留确定性规则，不由外部模型降低高风险等级。
 
 ## 目录结构
 
@@ -57,6 +69,8 @@ app/
 ├── state.py                # MailAgentState
 ├── schemas.py              # 模型与审批 Schema
 ├── providers/mail.py       # MailProvider 与 Mock 实现
+├── providers/imap_smtp.py  # QQ IMAP/SMTP 与 MIME 解析
+├── security_credentials.py # 授权码加密
 └── persistence/repository.py
 
 frontend/
@@ -89,6 +103,49 @@ Set-Location ..
 ```
 
 使用 `npm.cmd` 可以避免部分 Windows PowerShell 环境拦截 `npm.ps1`。
+
+## QQ 邮箱准备与绑定
+
+1. 登录 QQ 邮箱网页版，在“设置 → 账户”中开启 IMAP/SMTP 服务。
+2. 按 QQ 邮箱提示生成客户端授权码。授权码不是 QQ 登录密码。
+3. 启动后端和前端，进入“邮箱连接”页面。
+4. 输入 QQ/foxmail 邮箱地址和客户端授权码，点击“验证并绑定”。
+5. 绑定成功后点击“同步未读邮件”。
+
+QQ 官方帮助页：
+https://service.mail.qq.com/detail/0/141
+
+连接测试只登录 IMAP 与 SMTP 并执行 NOOP，不会发送邮件。授权码以
+Fernet 密文保存在 SQLite 中，密钥单独保存在
+`data/credential.key`；整个 `data/` 目录均被 Git 忽略。解绑会删除
+账户密文、同步游标和本地邮件副本。
+
+## 可选启用 DeepSeek 草稿
+
+DeepSeek API Key 不要填写到前端，也不要提交到 Git。复制环境变量模板并在
+本机编辑：
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+将 `.env` 中下面几项改为：
+
+```dotenv
+MEMFLOW_MODEL_PROVIDER=deepseek
+MEMFLOW_DEEPSEEK_API_KEY=在这里填写你自己的Key
+MEMFLOW_DEEPSEEK_BASE_URL=https://api.deepseek.com
+MEMFLOW_DEEPSEEK_MODEL=deepseek-flash
+```
+
+保存后完全停止并重新启动 FastAPI。邮箱连接页左下角和账户状态中的模型应从
+`MockModel` 变成 `DeepSeek`。DeepSeek 官方接口使用
+`POST /chat/completions`；模型名称可以通过环境变量调整：
+https://api-docs.deepseek.com/api/create-chat-completion/
+
+启用后，邮件的发件人、主题、正文和检索到的偏好会发送到 DeepSeek API 用于
+生成草稿。API Key 只由 FastAPI 后端读取，不进入浏览器、SQLite、运行状态或日志。
 
 ## 开发模式
 
@@ -147,7 +204,12 @@ http://127.0.0.1:8000
 | 方法 | 地址 | 用途 |
 |---|---|---|
 | GET | `/api/health` | 健康检查 |
-| GET | `/api/messages` | 模拟收件箱 |
+| GET | `/api/mail/account` | 查看脱敏账户状态 |
+| POST | `/api/mail/account` | 验证并绑定 QQ 邮箱 |
+| DELETE | `/api/mail/account` | 解绑并删除凭据 |
+| POST | `/api/mail/account/test` | 无发送连接测试 |
+| POST | `/api/mail/sync` | 增量同步未读邮件 |
+| GET | `/api/messages` | 本地收件箱 |
 | POST | `/api/runs` | 启动邮件处理 |
 | GET | `/api/runs` | 查看运行记录 |
 | GET | `/api/runs/{thread_id}` | 查看单次运行 |
@@ -165,16 +227,20 @@ npm.cmd run build
 
 ## 阶段边界
 
-这仍然是阶段1，不包含：
+当前实现范围是阶段2的单 QQ 邮箱版本，不包含：
 
-- 真实邮箱连接；
-- 真实邮件发送；
-- OAuth 或邮箱授权码；
+- 网易、Gmail、Outlook 或多邮箱统一收件箱；
+- 附件内容下载和解析（只保存名称、类型和大小）；
+- 自动发送或绕过 HITL；
+- 使用 DeepSeek 自动判断或降低高风险邮件等级；
 - PostgreSQL、向量数据库、Celery、Kafka 或 Docker；
+- 阶段3四层记忆系统；
 - 阶段4定义的正式生产前端。
+
+代码级验收与离线测试不需要真实授权码。最终的真实 QQ 联调验收需要用户
+在本机页面中自行输入授权码；授权码不应粘贴到聊天、源码或 Git 提交中。
 
 ## 开发日志
 
 重要变更追加到 `DEVELOPMENT_LOG.md`。时间统一使用北京时间
 （Asia/Shanghai，UTC+8），历史记录只追加、不覆盖。
-

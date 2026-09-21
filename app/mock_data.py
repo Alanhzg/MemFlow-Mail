@@ -48,10 +48,11 @@ MOCK_MEMORIES = [
 def initial_state(email: dict | None = None, thread_id: str = "demo-thread") -> dict:
     """创建一次图执行所需的最小初始状态。"""
 
+    selected_email = dict(email or MOCK_DRAFT_EMAIL)
     return {
         "user_id": "user-demo",
-        "account_id": "account-mock",
+        "account_id": selected_email.get("account_id", "account-mock"),
         "thread_id": thread_id,
-        "email": dict(email or MOCK_DRAFT_EMAIL),
+        "email": selected_email,
         "trace_events": [],
     }

@@ -1,4 +1,27 @@
-export type Page = "inbox" | "detail" | "approvals" | "memories" | "trace";
+export type Page = "account" | "inbox" | "detail" | "approvals" | "memories" | "trace";
+
+export interface MailAccountStatus {
+  connected: boolean;
+  provider: string;
+  model?: string;
+  account_id?: string;
+  email_address?: string;
+  status?: string;
+  last_error?: string | null;
+  sync?: {
+    cursor?: string | null;
+    status: string;
+    last_error?: string | null;
+    last_synced_at?: string | null;
+  } | null;
+}
+
+export interface SyncResult {
+  ok: boolean;
+  fetched: number;
+  inserted: number;
+  cursor?: string | null;
+}
 
 export interface MailMessage {
   message_id: string;
@@ -7,6 +30,9 @@ export interface MailMessage {
   to?: string[];
   subject: string;
   body: string;
+  account_id?: string;
+  received_at?: string | null;
+  attachments?: Array<{ filename: string; content_type: string; size: number }>;
 }
 
 export interface TraceEvent {
@@ -72,4 +98,3 @@ export interface ApprovalDecision {
   edited_draft?: string;
   feedback?: string;
 }
-

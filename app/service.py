@@ -1,11 +1,11 @@
-"""阶段1应用服务。Stage 1 application service."""
+"""阶段2应用服务。Stage 2 application service."""
 
 from __future__ import annotations
 
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from uuid import uuid4
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -13,32 +13,68 @@ from langgraph.types import Command
 
 from app.graph import build_graph
 from app.mock_data import MOCK_MEMORIES, initial_state
+from app.mock_model import MockModel
 from app.persistence import SQLiteRepository
-from app.providers import MailProvider, MockMailProvider
+from app.providers import MailProvider, MailProviderError, MockMailProvider, QQMailProvider
 from app.schemas import ApprovalDecision
+from app.security_credentials import CredentialCipher
+
+
+QQProviderFactory = Callable[..., MailProvider]
+
+
+def _masked_email(email_address: str) -> str:
+    """仅向界面展示脱敏邮箱地址。"""
+
+    local, domain = email_address.split("@", 1)
+    visible = local[:2] if len(local) > 2 else local[:1]
+    return f"{visible}***@{domain}"
 
 
 class MailWorkflowService:
-    """协调 Provider、LangGraph 和 SQLite 业务仓库。"""
+    """协调 Provider、LangGraph、凭据加密和 SQLite 业务仓库。"""
 
     def __init__(
         self,
         db_path: str | Path,
         provider: MailProvider | None = None,
+        *,
+        credential_key_path: str | Path | None = None,
+        qq_provider_factory: QQProviderFactory = QQMailProvider,
+        model: MockModel | None = None,
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.provider = provider or MockMailProvider()
         self.repository = SQLiteRepository(self.db_path)
+        self.cipher = CredentialCipher(
+            credential_key_path or self.db_path.with_name("credential.key")
+        )
+        self._qq_provider_factory = qq_provider_factory
+        self.model = model or MockModel()
+        self._explicit_provider = provider is not None
+        self.provider = provider or self._provider_from_saved_account() or MockMailProvider()
         self._seed_demo_memory()
 
-        # 阶段1使用同步 SqliteSaver，适合本地单用户应用。
         os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
         self._checkpoint_connection = sqlite3.connect(
             self.db_path, check_same_thread=False, timeout=10
         )
         self.checkpointer = SqliteSaver(self._checkpoint_connection)
+        self._rebuild_graph()
+
+    def _provider_from_saved_account(self) -> MailProvider | None:
+        account = self.repository.get_mail_account()
+        if account is None:
+            return None
+        authorization_code = self.cipher.decrypt(account["encrypted_authorization_code"])
+        return self._qq_provider_factory(
+            email_address=account["email_address"],
+            authorization_code=authorization_code,
+        )
+
+    def _rebuild_graph(self) -> None:
         self.graph = build_graph(
+            model=self.model,
             checkpointer=self.checkpointer,
             provider=self.provider,
             memory_reader=self.repository.list_memories,
@@ -59,8 +95,126 @@ class MailWorkflowService:
             status="active",
         )
 
+    def account_status(self) -> dict[str, Any]:
+        model_name = getattr(self.model, "provider_name", "mock")
+        account = self.repository.get_mail_account()
+        if account is None or self._explicit_provider:
+            return {
+                "connected": False,
+                "provider": self.provider.provider_name,
+                "model": model_name,
+            }
+        sync_state = self.repository.get_sync_state(account["account_id"])
+        return {
+            "connected": True,
+            "provider": "qq",
+            "account_id": account["account_id"],
+            "email_address": _masked_email(account["email_address"]),
+            "status": account["status"],
+            "last_error": account["last_error"],
+            "sync": sync_state,
+            "model": model_name,
+        }
+
+    def bind_qq_account(self, email_address: str, authorization_code: str) -> dict[str, Any]:
+        """先做无发送连接测试，成功后才加密并保存授权码。"""
+
+        candidate = self._qq_provider_factory(
+            email_address=email_address,
+            authorization_code=authorization_code,
+        )
+        candidate.test_connection()
+        self.repository.save_mail_account(
+            account_id=candidate.account_id,
+            provider="qq",
+            email_address=email_address,
+            encrypted_authorization_code=self.cipher.encrypt(authorization_code),
+        )
+        self.provider = candidate
+        self._explicit_provider = False
+        self._rebuild_graph()
+        return self.account_status()
+
+    def unbind_qq_account(self) -> None:
+        account = self.repository.get_mail_account()
+        if account is not None:
+            self.repository.delete_mail_account(account["account_id"])
+        self.provider = MockMailProvider()
+        self._explicit_provider = False
+        self._rebuild_graph()
+
+    def test_mail_connection(self) -> dict[str, Any]:
+        account = self.repository.get_mail_account()
+        if account is None:
+            raise ValueError("尚未绑定 QQ 邮箱")
+        try:
+            result = self.provider.test_connection()
+            self.repository.save_sync_result(account["account_id"], status="success")
+            return result
+        except MailProviderError as exc:
+            self.repository.save_sync_result(
+                account["account_id"], status="error", error=str(exc)
+            )
+            raise
+
+    def sync_messages(self) -> dict[str, Any]:
+        account = self.repository.get_mail_account()
+        if account is None:
+            raise ValueError("尚未绑定 QQ 邮箱")
+        sync_state = self.repository.get_sync_state(account["account_id"]) or {}
+        try:
+            cursor = sync_state.get("cursor")
+            uid_validity = sync_state.get("uid_validity")
+            cursor_token = (
+                f"{uid_validity}:{cursor}" if uid_validity and cursor else None
+            )
+            result = self.provider.fetch_messages(cursor_token)
+            inserted = self.repository.upsert_mail_messages(result["messages"])
+            self.repository.save_sync_result(
+                account["account_id"],
+                status="success",
+                cursor=result.get("cursor"),
+                uid_validity=result.get("uid_validity"),
+            )
+            return {
+                "ok": True,
+                "fetched": len(result["messages"]),
+                "inserted": inserted,
+                "cursor": result.get("cursor"),
+            }
+        except MailProviderError as exc:
+            self.repository.save_sync_result(
+                account["account_id"], status="error", error=str(exc)
+            )
+            raise
+
     def list_messages(self) -> list[dict[str, Any]]:
-        return self.provider.fetch_messages()
+        account = self.repository.get_mail_account()
+        if account is not None and not self._explicit_provider:
+            return self.repository.list_mail_messages(account["account_id"])
+        return self.provider.fetch_messages()["messages"]
+
+    def list_memories(self) -> list[dict[str, Any]]:
+        """读取当前邮箱可见的账户级和全局记忆。"""
+
+        account = self.repository.get_mail_account()
+        account_id = account["account_id"] if account else "account-mock"
+        return self.repository.list_memories(account_id=account_id)
+
+    def list_pending_approvals(self) -> list[dict[str, Any]]:
+        """只展示当前邮箱账户的待审批任务，隔离历史 Mock 或其他账户。"""
+
+        account = self.repository.get_mail_account()
+        account_id = account["account_id"] if account else self.provider.account_id
+        visible: list[dict[str, Any]] = []
+        for task in self.repository.list_pending_approvals():
+            try:
+                run = self.repository.get_run(task["thread_id"])
+            except KeyError:
+                continue
+            if run["state"].get("account_id") == account_id:
+                visible.append(task)
+        return visible
 
     def start(
         self,
@@ -70,7 +224,10 @@ class MailWorkflowService:
     ) -> dict[str, Any]:
         """启动邮件处理，并将暂停任务或完成结果写入 SQLite。"""
 
-        email = self.provider.get_message(email_id)
+        if email_id.startswith("qq:"):
+            email = self.repository.get_mail_message(email_id)
+        else:
+            email = self.provider.get_message(email_id)
         thread_id = thread_id or f"thread-{uuid4().hex}"
         config = {"configurable": {"thread_id": thread_id}}
         result = self.graph.invoke(initial_state(email, thread_id=thread_id), config)
@@ -93,14 +250,20 @@ class MailWorkflowService:
             raise ValueError("审批任务已经处理，不能重复恢复")
         validated = ApprovalDecision.model_validate(decision).model_dump()
         config = {"configurable": {"thread_id": thread_id}}
-        result = self.graph.invoke(Command(resume=validated), config)
+        try:
+            result = self.graph.invoke(Command(resume=validated), config)
+        except MailProviderError as exc:
+            account = self.repository.get_mail_account()
+            if account is not None:
+                self.repository.save_sync_result(
+                    account["account_id"], status="error", error=str(exc)
+                )
+            raise
         self.repository.complete_approval(thread_id, validated)
         self.repository.save_run(result, "completed")
         return result
 
     def close(self) -> None:
-        """关闭长期持有的 LangGraph SQLite 连接。"""
-
         self._checkpoint_connection.close()
 
     def __enter__(self) -> "MailWorkflowService":

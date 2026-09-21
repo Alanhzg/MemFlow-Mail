@@ -55,12 +55,11 @@ class MockModel:
         )
 
     def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
-        # 阶段0只验证流程，因此使用固定模板而非真实模型 API。
+        # 未配置外部模型时使用固定模板，保证流程可重复测试。
         sender_name = email.get("from_name") or "您好"
-        preference = memories[0]["content"] if memories else "保持简洁、礼貌"
         body = (
             f"{sender_name}，您好！\n\n"
             f"已收到您关于“{email['subject']}”的邮件。我会按约定推进，并及时同步进展。\n\n"
-            f"谢谢！\n\n（已应用偏好：{preference}）"
+            "谢谢！"
         )
         return DraftResult(body=body)

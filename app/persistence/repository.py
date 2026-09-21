@@ -68,8 +68,243 @@ class SQLiteRepository:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS mail_accounts (
+                    account_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL UNIQUE,
+                    email_address TEXT NOT NULL,
+                    encrypted_authorization_code TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    last_error TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS mail_sync_states (
+                    account_id TEXT PRIMARY KEY,
+                    cursor TEXT,
+                    uid_validity TEXT,
+                    status TEXT NOT NULL,
+                    last_error TEXT,
+                    last_synced_at TEXT,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS mail_messages (
+                    account_id TEXT NOT NULL,
+                    external_id TEXT NOT NULL,
+                    internet_message_id TEXT,
+                    message_json TEXT NOT NULL,
+                    received_at TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (account_id, external_id)
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_messages_internet_id
+                ON mail_messages(account_id, internet_message_id)
+                WHERE internet_message_id IS NOT NULL AND internet_message_id != '';
                 """
             )
+
+    def save_mail_account(
+        self,
+        *,
+        account_id: str,
+        provider: str,
+        email_address: str,
+        encrypted_authorization_code: str,
+    ) -> None:
+        """只保存授权码密文；同一阶段只允许一个 QQ 账户。"""
+
+        now = _now()
+        with self._connect() as connection:
+            previous = connection.execute(
+                "SELECT account_id FROM mail_accounts WHERE provider=?", (provider,)
+            ).fetchone()
+            if previous is not None and previous["account_id"] != account_id:
+                connection.execute(
+                    "DELETE FROM mail_messages WHERE account_id=?",
+                    (previous["account_id"],),
+                )
+                connection.execute(
+                    "DELETE FROM mail_sync_states WHERE account_id=?",
+                    (previous["account_id"],),
+                )
+            connection.execute("DELETE FROM mail_accounts WHERE provider=?", (provider,))
+            connection.execute(
+                """
+                INSERT INTO mail_accounts (
+                    account_id, provider, email_address,
+                    encrypted_authorization_code, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'connected', ?, ?)
+                """,
+                (
+                    account_id,
+                    provider,
+                    email_address,
+                    encrypted_authorization_code,
+                    now,
+                    now,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO mail_sync_states (account_id, status, updated_at)
+                VALUES (?, 'idle', ?)
+                ON CONFLICT(account_id) DO NOTHING
+                """,
+                (account_id, now),
+            )
+
+    def get_mail_account(self, provider: str = "qq") -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM mail_accounts WHERE provider=?", (provider,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def delete_mail_account(self, account_id: str) -> None:
+        """解绑时删除账户、密文、同步游标和本地邮件副本。"""
+
+        with self._connect() as connection:
+            connection.execute("DELETE FROM mail_messages WHERE account_id=?", (account_id,))
+            connection.execute("DELETE FROM mail_sync_states WHERE account_id=?", (account_id,))
+            connection.execute("DELETE FROM mail_accounts WHERE account_id=?", (account_id,))
+
+    def save_sync_result(
+        self,
+        account_id: str,
+        *,
+        status: str,
+        cursor: str | None = None,
+        uid_validity: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        now = _now()
+        last_synced_at = now if status == "success" else None
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO mail_sync_states (
+                    account_id, cursor, uid_validity, status, last_error,
+                    last_synced_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(account_id) DO UPDATE SET
+                    cursor=COALESCE(excluded.cursor, mail_sync_states.cursor),
+                    uid_validity=COALESCE(excluded.uid_validity, mail_sync_states.uid_validity),
+                    status=excluded.status,
+                    last_error=excluded.last_error,
+                    last_synced_at=COALESCE(excluded.last_synced_at, mail_sync_states.last_synced_at),
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    account_id,
+                    cursor,
+                    uid_validity,
+                    status,
+                    error,
+                    last_synced_at,
+                    now,
+                ),
+            )
+            connection.execute(
+                "UPDATE mail_accounts SET status=?, last_error=?, updated_at=? WHERE account_id=?",
+                ("connected" if status == "success" else "error", error, now, account_id),
+            )
+
+    def get_sync_state(self, account_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM mail_sync_states WHERE account_id=?", (account_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def upsert_mail_messages(self, messages: list[dict[str, Any]]) -> int:
+        """按账户和外部 ID 去重保存邮件，返回本批新增数量。"""
+
+        inserted = 0
+        now = _now()
+        with self._connect() as connection:
+            for message in messages:
+                existed = connection.execute(
+                    """
+                    SELECT account_id, external_id FROM mail_messages
+                    WHERE account_id=? AND (
+                        external_id=? OR (
+                            internet_message_id IS NOT NULL
+                            AND internet_message_id != ''
+                            AND internet_message_id=?
+                        )
+                    )
+                    """,
+                    (
+                        message["account_id"],
+                        message["external_id"],
+                        message.get("internet_message_id"),
+                    ),
+                ).fetchone()
+                if existed is None:
+                    connection.execute(
+                        """
+                        INSERT INTO mail_messages (
+                            account_id, external_id, internet_message_id, message_json,
+                            received_at, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            message["account_id"],
+                            message["external_id"],
+                            message.get("internet_message_id"),
+                            json.dumps(message, ensure_ascii=False),
+                            message.get("received_at"),
+                            now,
+                            now,
+                        ),
+                    )
+                    inserted += 1
+                else:
+                    # Message-ID 相同但 UID 改变时仍更新原记录，不产生重复邮件。
+                    persisted = dict(message)
+                    persisted["external_id"] = existed["external_id"]
+                    persisted["message_id"] = existed["external_id"]
+                    connection.execute(
+                        """
+                        UPDATE mail_messages
+                        SET message_json=?, received_at=?, updated_at=?
+                        WHERE account_id=? AND external_id=?
+                        """,
+                        (
+                            json.dumps(persisted, ensure_ascii=False),
+                            message.get("received_at"),
+                            now,
+                            existed["account_id"],
+                            existed["external_id"],
+                        ),
+                    )
+        return inserted
+
+    def list_mail_messages(self, account_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT message_json FROM mail_messages
+                WHERE account_id=?
+                ORDER BY COALESCE(received_at, created_at) DESC
+                """,
+                (account_id,),
+            ).fetchall()
+        return [json.loads(row["message_json"]) for row in rows]
+
+    def get_mail_message(self, external_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT message_json FROM mail_messages WHERE external_id=?",
+                (external_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"未找到已同步邮件：{external_id}")
+        return json.loads(row["message_json"])
 
     def save_run(self, state: dict[str, Any], status: str) -> None:
         """新增或更新一次 Agent 运行的可展示状态。"""
@@ -250,4 +485,3 @@ class SQLiteRepository:
         with self._connect() as connection:
             rows = connection.execute(query, params).fetchall()
         return [dict(row) for row in rows]
-
