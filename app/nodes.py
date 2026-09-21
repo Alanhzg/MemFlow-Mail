@@ -77,7 +77,18 @@ def make_retrieve_memory(
 def make_draft_reply(model: MockModel):
     def draft_reply(state: MailAgentState) -> dict[str, Any]:
         result = model.draft(state["email"], state.get("retrieved_memories", []))
-        return {"draft": result.body, "trace_events": _event("draft_reply")}
+        return {
+            "draft": result.body,
+            "draft_metadata": {
+                "provider": result.provider,
+                "warning": result.warning,
+            },
+            "trace_events": _event(
+                "draft_reply",
+                provider=result.provider,
+                warning=result.warning,
+            ),
+        }
 
     return draft_reply
 
@@ -110,6 +121,7 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
             }
             for item in state.get("retrieved_memories", [])
         ],
+        "draft_warning": state.get("draft_metadata", {}).get("warning"),
     }
     # interrupt 会保存检查点；恢复时返回 Command(resume=...) 中的数据。
     raw_decision = interrupt(request)

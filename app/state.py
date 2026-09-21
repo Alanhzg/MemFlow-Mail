@@ -20,6 +20,7 @@ class MailAgentState(TypedDict, total=False):
     risk_level: str
     retrieved_memories: list[dict[str, Any]]
     draft: str
+    draft_metadata: dict[str, Any]
 
     # 人工审批和执行结果
     approval: dict[str, Any]

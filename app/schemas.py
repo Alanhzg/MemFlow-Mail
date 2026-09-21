@@ -25,6 +25,8 @@ class DraftResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     body: str = Field(min_length=1)
+    provider: str = "mock"
+    warning: str | None = None
 
 
 class ApprovalDecision(BaseModel):

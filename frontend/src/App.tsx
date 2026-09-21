@@ -18,6 +18,39 @@ const navigation: Array<{ id: Page; label: string; hint: string }> = [
   { id: "trace", label: "执行轨迹", hint: "检查状态" },
 ];
 
+const pageGuides: Record<Page, { purpose: string; steps: string[]; note: string }> = {
+  account: {
+    purpose: "连接你的 QQ 邮箱，并把未读邮件同步到本机数据库。",
+    steps: ["填写 QQ 邮箱和客户端授权码", "验证绑定", "点击“同步未读邮件”"],
+    note: "授权码不是 QQ 登录密码；同步和连接测试都不会发送邮件。",
+  },
+  inbox: {
+    purpose: "查看已经同步到本机的邮件，并选择一封交给智能体处理。",
+    steps: ["找到要处理的邮件", "点击“查看并处理”", "确认正文后启动处理"],
+    note: "这里只是选择邮件，不会自动回复或发送。",
+  },
+  detail: {
+    purpose: "让 LangGraph 分类邮件、检索相关记忆，并在需要时生成回复草稿。",
+    steps: ["确认选中的邮件", "点击“开始分析并生成草稿”", "前往审批中心检查结果"],
+    note: "启动处理不会直接发送邮件；只有你在审批中心批准后才可能发送。",
+  },
+  approvals: {
+    purpose: "在任何真实发送前，由你检查、修改并最终决定是否发送。",
+    steps: ["阅读草稿和引用记忆", "按需要修改草稿或填写反馈", "批准发送或拒绝"],
+    note: "填写反馈会帮助系统形成候选偏好；批准按钮可能发送真实邮件。",
+  },
+  memories: {
+    purpose: "告诉系统你的长期偏好和处理规则，也可以管理系统从反馈中学到的内容。",
+    steps: ["新增“回复偏好”或“处理规则”", "选择只用于当前邮箱还是全部邮箱", "定期检查、修改或停用"],
+    note: "“待观察”表示系统只看到过少量证据，不会把它当成完全确定的偏好。",
+  },
+  trace: {
+    purpose: "查看一次处理经过了哪些节点，以及最终分类、风险和执行结果。",
+    steps: ["选择一次运行记录", "查看节点顺序", "需要排查时展开完整结构化状态"],
+    note: "这里展示程序状态和结果，不展示模型的隐藏思维过程。",
+  },
+};
+
 function Badge({ children, tone = "neutral" }: { children: React.ReactNode; tone?: string }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }
@@ -35,6 +68,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [helpOpen, setHelpOpen] = useState(true);
 
   const refresh = useCallback(async (showFeedback = false) => {
     if (showFeedback) {
@@ -95,6 +129,8 @@ export default function App() {
       const run = await api.startRun(selectedEmailId);
       setSelectedRunId(run.thread_id);
       await refresh();
+      const draftMetadata = run.state.draft_metadata as { warning?: string } | undefined;
+      if (draftMetadata?.warning) setNotice(draftMetadata.warning);
       setPage(run.status === "pending_approval" ? "approvals" : "trace");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "启动失败");
@@ -196,10 +232,11 @@ export default function App() {
       <main>
         <header className="topbar">
           <div><p>PERSONAL EMAIL AGENT</p><h1>{navigation.find((item) => item.id === page)?.label}</h1></div>
-          <button className="secondary" disabled={refreshing} aria-busy={refreshing} onClick={() => void refresh(true)}>{refreshing ? "正在刷新…" : "刷新数据"}</button>
+          <div className="topbar-actions"><button className="secondary" onClick={() => setHelpOpen((current) => !current)}>{helpOpen ? "收起说明" : "使用说明"}</button><button className="secondary" disabled={refreshing} aria-busy={refreshing} onClick={() => void refresh(true)}>{refreshing ? "正在刷新…" : "刷新数据"}</button></div>
         </header>
         {error && <div className="alert">{error}<button onClick={() => setError("")}>×</button></div>}
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+        {helpOpen && <PageGuide page={page} />}
 
         {page === "account" && (
           <AccountPanel
@@ -229,7 +266,7 @@ export default function App() {
         {page === "detail" && (
           <section className="panel detail-panel">
             <label>选择邮件<select value={selectedEmailId} onChange={(event) => setSelectedEmailId(event.target.value)}>{messages.map((message) => <option key={message.message_id} value={message.message_id}>{message.subject}</option>)}</select></label>
-            {selectedMessage && <><div className="message-heading"><div><span>FROM</span><strong>{selectedMessage.from_name ?? selectedMessage.from}</strong></div><Badge tone="info">{account.connected ? "QQ 邮箱" : "Mock 邮件"}</Badge></div><h2>{selectedMessage.subject}</h2><div className="message-body">{selectedMessage.body}</div>{(selectedMessage.attachments?.length ?? 0) > 0 && <div className="reason-row">{selectedMessage.attachments?.map((item) => <Badge key={item.filename}>附件：{item.filename} · {item.size} B</Badge>)}</div>}<button className="primary wide" disabled={busy} onClick={() => void startRun()}>{busy ? "处理中…" : "启动 LangGraph 处理"}</button></>}
+            {selectedMessage && <><div className="message-heading"><div><span>FROM</span><strong>{selectedMessage.from_name ?? selectedMessage.from}</strong></div><Badge tone="info">{account.connected ? "QQ 邮箱" : "Mock 邮件"}</Badge></div><h2>{selectedMessage.subject}</h2><div className="message-body">{selectedMessage.body}</div>{(selectedMessage.attachments?.length ?? 0) > 0 && <div className="reason-row">{selectedMessage.attachments?.map((item) => <Badge key={item.filename}>附件：{item.filename} · {item.size} B</Badge>)}</div>}<p className="action-hint">下一步会分析邮件并生成草稿，但不会直接发送。</p><button className="primary wide" disabled={busy} onClick={() => void startRun()}>{busy ? "正在分析并生成草稿…" : "开始分析并生成草稿"}</button></>}
           </section>
         )}
 
@@ -261,6 +298,15 @@ export default function App() {
   );
 }
 
+function PageGuide({ page }: { page: Page }) {
+  const guide = pageGuides[page];
+  return <section className="page-guide" aria-label="当前页面使用说明">
+    <div><span className="guide-icon">?</span><div><strong>这个页面做什么？</strong><p>{guide.purpose}</p></div></div>
+    <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+    <p className="guide-note">{guide.note}</p>
+  </section>;
+}
+
 function AccountPanel({ account, busy, onBind, onSync, onUnbind }: { account: MailAccountStatus; busy: boolean; onBind: (email: string, code: string) => Promise<void>; onSync: () => Promise<void>; onUnbind: () => Promise<void> }) {
   const [email, setEmail] = useState("");
   const [authorizationCode, setAuthorizationCode] = useState("");
@@ -276,7 +322,7 @@ function ApprovalList({ tasks, busy, onDecide }: { tasks: ApprovalTask[]; busy: 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   if (tasks.length === 0) return <section className="panel empty"><h2>没有待审批任务</h2><p>处理 DRAFT 或 ESCALATE 邮件后，任务会出现在这里。</p></section>;
-  return <section className="stack">{tasks.map((task) => { const rawOriginal = task.request.payload.body ?? ""; const displayOriginal = rawOriginal.replace(/\n\n（已应用偏好：.*）\s*$/u, ""); const draft = drafts[task.thread_id] ?? displayOriginal; const isSend = task.request.action === "send_email"; const evidence = task.request.memory_evidence ?? []; return <article className="panel approval-card" key={task.task_id}><div className="section-heading"><div><h2>{isSend ? "发送邮件审批" : "高风险人工处理"}</h2><p>{task.request.payload.subject}</p><small>{task.thread_id}</small></div><Badge tone={task.request.risk_level === "high" ? "danger" : "warning"}>{task.request.risk_level}</Badge></div><div className="reason-row">{task.request.reason_codes.map((reason) => <Badge key={reason}>{reason}</Badge>)}</div>{isSend && <label>回复草稿<textarea rows={7} value={draft} onChange={(event) => setDrafts({ ...drafts, [task.thread_id]: event.target.value })} /></label>}{evidence.length > 0 && <div className="memory-evidence"><strong>本次草稿使用的记忆</strong>{evidence.map((item) => <div key={item.memory_id}><div><Badge tone="info">{item.memory_type}</Badge><span>{item.content}</span></div><small>来源：{item.source_type} / {item.source_id}{item.score !== undefined ? ` · 匹配分 ${item.score.toFixed(2)}` : ""}</small></div>)}</div>}<label>反馈（可选）<input value={feedback[task.thread_id] ?? ""} onChange={(event) => setFeedback({ ...feedback, [task.thread_id]: event.target.value })} placeholder="说明批准、修改或拒绝的原因" /></label><div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task, false, draft, feedback[task.thread_id] ?? "")}>{isSend ? "拒绝发送" : "暂不处理"}</button><button className="primary" disabled={busy} onClick={() => void onDecide(task, true, draft, feedback[task.thread_id] ?? "")}>{isSend ? "批准发送" : "确认已处理"}</button></div></article>; })}</section>;
+  return <section className="stack">{tasks.map((task) => { const rawOriginal = task.request.payload.body ?? ""; const displayOriginal = rawOriginal.replace(/\n\n（已应用偏好：.*）\s*$/u, ""); const draft = drafts[task.thread_id] ?? displayOriginal; const isSend = task.request.action === "send_email"; const evidence = task.request.memory_evidence ?? []; return <article className="panel approval-card" key={task.task_id}><div className="section-heading"><div><h2>{isSend ? "发送邮件审批" : "高风险人工处理"}</h2><p>{task.request.payload.subject}</p><small>{task.thread_id}</small></div><Badge tone={task.request.risk_level === "high" ? "danger" : "warning"}>{task.request.risk_level}</Badge></div>{task.request.draft_warning && <div className="inline-warning"><strong>草稿已安全回退</strong><span>{task.request.draft_warning}</span></div>}<div className="reason-row">{task.request.reason_codes.map((reason) => <Badge key={reason}>{reason}</Badge>)}</div>{isSend && <label>回复草稿<textarea rows={7} value={draft} onChange={(event) => setDrafts({ ...drafts, [task.thread_id]: event.target.value })} /></label>}{evidence.length > 0 && <div className="memory-evidence"><strong>这份草稿参考了以下记忆</strong>{evidence.map((item) => <div key={item.memory_id}><div><Badge tone="info">{item.memory_type}</Badge><span>{item.content}</span></div><small>来源：{item.source_type} / {item.source_id}{item.score !== undefined ? ` · 匹配分 ${item.score.toFixed(2)}` : ""}</small></div>)}</div>}<label>告诉系统这次应该学到什么（可选）<input value={feedback[task.thread_id] ?? ""} onChange={(event) => setFeedback({ ...feedback, [task.thread_id]: event.target.value })} placeholder="例如：给老师回复时先明确交付日期" /></label><p className="action-hint">{isSend ? "请先检查收件人和正文。点击“批准并发送”后会发送真实邮件。" : "此任务涉及高风险内容，系统不会自动执行。"}</p><div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task, false, draft, feedback[task.thread_id] ?? "")}>{isSend ? "拒绝，不发送" : "暂不处理"}</button><button className="primary" disabled={busy} onClick={() => void onDecide(task, true, draft, feedback[task.thread_id] ?? "")}>{isSend ? "批准并发送" : "确认已人工处理"}</button></div></article>; })}</section>;
 }
 
 function MemoryPanel({
@@ -296,31 +342,52 @@ function MemoryPanel({
   const [scope, setScope] = useState<"account" | "global">("account");
   const [content, setContent] = useState("");
   const [edits, setEdits] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState("");
   const typeNames: Record<string, string> = {
     session: "会话记忆",
-    semantic: "语义记忆",
-    episodic: "情景记忆",
-    procedural: "程序记忆",
+    semantic: "回复偏好",
+    episodic: "历史案例",
+    procedural: "处理规则",
+  };
+  const statusNames: Record<string, string> = {
+    active: "正在使用",
+    candidate: "待观察",
+    inactive: "已停用",
+    archived: "已归档",
+  };
+  const sourceNames: Record<string, string> = {
+    user_explicit: "你主动添加",
+    approval_feedback: "审批反馈中学习",
+    approval: "历史审批",
+    agent_run: "当前处理任务",
+    system_policy: "系统安全规则",
+    fixture: "演示数据",
   };
 
   return <section className="stack">
     <article className="panel memory-create">
-      <div className="section-heading"><div><h2>四层记忆系统</h2><p>会话记忆记录当前任务；语义记忆保存偏好；情景记忆保存历史案例；程序记忆保存稳定规则。</p></div><Badge tone="info">{memories.length} 条</Badge></div>
-      <div className="memory-form">
-        <label>记忆类型<select value={type} onChange={(event) => setType(event.target.value as "semantic" | "procedural")}><option value="semantic">语义记忆（偏好/事实）</option><option value="procedural">程序记忆（规则/流程）</option></select></label>
-        <label>适用范围<select value={scope} onChange={(event) => setScope(event.target.value as "account" | "global")}><option value="account">当前邮箱</option><option value="global">全部邮箱</option></select></label>
+      <div className="section-heading"><div><h2>添加一条长期记忆</h2><p>直接用自然语言告诉系统以后应该怎么回复或处理邮件。</p></div><Badge tone="info">{memories.length} 条记忆</Badge></div>
+      <div className="memory-examples">
+        <div><strong>回复偏好</strong><span>例如：“回复老师时简短正式，并明确交付日期。”</span></div>
+        <div><strong>处理规则</strong><span>例如：“涉及付款账号变更时必须让我人工确认。”</span></div>
       </div>
-      <label>明确告诉系统要记住什么<textarea rows={3} value={content} onChange={(event) => setContent(event.target.value)} placeholder="例如：回复老师时保持简洁、正式。" /></label>
-      <div className="actions"><button className="primary" disabled={busy || !content.trim()} onClick={async () => { await onCreate(type, content.trim(), scope); setContent(""); }}>新增记忆</button></div>
+      <div className="memory-form">
+        <label>你想让系统记住什么？<select value={type} onChange={(event) => setType(event.target.value as "semantic" | "procedural")}><option value="semantic">我的回复偏好</option><option value="procedural">必须遵守的处理规则</option></select><small>{type === "semantic" ? "用于调整草稿的语气、格式和表达习惯。" : "用于约束系统遇到特定情况时应该怎么处理。"}</small></label>
+        <label>在哪些邮箱中使用？<select value={scope} onChange={(event) => setScope(event.target.value as "account" | "global")}><option value="account">只用于当前 QQ 邮箱</option><option value="global">以后连接的所有邮箱</option></select><small>{scope === "account" ? "不会影响你以后连接的其他邮箱。" : "这条规则会跨邮箱复用，请谨慎选择。"}</small></label>
+      </div>
+      <label>记忆内容<textarea rows={3} value={content} onChange={(event) => setContent(event.target.value)} placeholder={type === "semantic" ? "例如：回复朋友时自然一点，不要使用太正式的称呼。" : "例如：涉及合同、付款或账号变更时必须人工确认。"} /></label>
+      <div className="actions"><button className="primary" disabled={busy || !content.trim()} onClick={async () => { await onCreate(type, content.trim(), scope); setContent(""); }}>保存这条记忆</button></div>
     </article>
+    <div className="memory-list-heading"><div><h2>系统现在记住的内容</h2><p>“待观察”是系统从少量反馈中学到的内容，你可以修改、停用或删除。</p></div></div>
     {memories.map((memory) => {
       const draft = edits[memory.memory_id] ?? memory.content;
       const active = memory.status === "active";
+      const editing = editingId === memory.memory_id;
       return <article className="panel memory-card" key={memory.memory_id}>
-        <div className="section-heading"><div className="reason-row"><Badge tone="info">{typeNames[memory.memory_type] ?? memory.memory_type}</Badge><Badge tone={memory.status === "candidate" ? "warning" : active ? "success" : "neutral"}>{memory.status}</Badge>{memory.account_id === null && <Badge>全局</Badge>}</div><small>v{memory.version} · 证据 {memory.evidence_count}</small></div>
-        <textarea rows={3} value={draft} onChange={(event) => setEdits({ ...edits, [memory.memory_id]: event.target.value })} />
-        <div className="memory-meta"><span>来源：{memory.source_type}</span><span>置信度：{memory.confidence.toFixed(2)}</span><span>重要度：{memory.importance.toFixed(2)}</span></div>
-        <div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDelete(memory.memory_id)}>删除</button><button className="secondary" disabled={busy} onClick={() => void onUpdate(memory.memory_id, { status: active ? "inactive" : "active" })}>{active ? "停用" : "启用"}</button><button className="primary" disabled={busy || !draft.trim() || draft === memory.content} onClick={() => void onUpdate(memory.memory_id, { content: draft.trim() })}>保存修改</button></div>
+        <div className="section-heading"><div className="reason-row"><Badge tone="info">{typeNames[memory.memory_type] ?? memory.memory_type}</Badge><Badge tone={memory.status === "candidate" ? "warning" : active ? "success" : "neutral"}>{statusNames[memory.status] ?? memory.status}</Badge><Badge>{memory.account_id === null ? "所有邮箱" : "当前邮箱"}</Badge></div><small>{sourceNames[memory.source_type] ?? memory.source_type}</small></div>
+        {editing ? <label>修改记忆内容<textarea rows={3} value={draft} onChange={(event) => setEdits({ ...edits, [memory.memory_id]: event.target.value })} /></label> : <p className="memory-content">{memory.content}</p>}
+        <details className="memory-technical"><summary>查看这条记忆的详细信息</summary><div className="memory-meta"><span>置信度：{Math.round(memory.confidence * 100)}%</span><span>重要度：{Math.round(memory.importance * 100)}%</span><span>证据次数：{memory.evidence_count}</span><span>版本：{memory.version}</span></div></details>
+        <div className="actions">{editing ? <><button className="secondary" disabled={busy} onClick={() => { setEditingId(""); setEdits({ ...edits, [memory.memory_id]: memory.content }); }}>取消</button><button className="primary" disabled={busy || !draft.trim() || draft === memory.content} onClick={async () => { await onUpdate(memory.memory_id, { content: draft.trim() }); setEditingId(""); }}>保存修改</button></> : <><button className="secondary danger" disabled={busy} onClick={() => { if (window.confirm("确定删除这条记忆吗？删除后它不会再参与草稿生成。")) void onDelete(memory.memory_id); }}>删除</button><button className="secondary" disabled={busy} onClick={() => void onUpdate(memory.memory_id, { status: active ? "inactive" : "active" })}>{active ? "停用这条记忆" : "重新启用"}</button><button className="secondary" disabled={busy} onClick={() => { setEdits({ ...edits, [memory.memory_id]: memory.content }); setEditingId(memory.memory_id); }}>修改内容</button></>}</div>
       </article>;
     })}
   </section>;

@@ -2,6 +2,7 @@
 
 from fastapi.testclient import TestClient
 
+from app.deepseek_model import DeepSeekModel
 from app.main import create_app
 from app.mock_model import MockModel
 
@@ -104,3 +105,29 @@ def test_rejects_non_qq_account_before_connection(tmp_path):
         )
 
     assert response.status_code == 422
+
+
+def test_empty_deepseek_draft_falls_back_and_still_reaches_approval(tmp_path):
+    class EmptyResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {"choices": [{"message": {"content": ""}}]}
+
+    model = DeepSeekModel(
+        api_key="test-key",
+        post=lambda *args, **kwargs: EmptyResponse(),
+    )
+    with TestClient(create_app(tmp_path / "fallback.sqlite3", model=model)) as client:
+        response = client.post(
+            "/api/runs",
+            json={"email_id": "mock-001", "thread_id": "empty-deepseek"},
+        )
+        approvals = client.get("/api/approvals").json()
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending_approval"
+    assert response.json()["state"]["draft"]
+    assert response.json()["state"]["draft_metadata"]["provider"] == "mock"
+    assert "本地安全模板" in approvals[0]["request"]["draft_warning"]

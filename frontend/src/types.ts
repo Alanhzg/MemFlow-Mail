@@ -81,6 +81,7 @@ export interface ApprovalTask {
       body?: string | null;
     };
     used_memories: string[];
+    draft_warning?: string | null;
     memory_evidence?: Array<{
       memory_id: string;
       memory_type: string;

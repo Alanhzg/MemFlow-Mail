@@ -50,41 +50,50 @@ class DeepSeekModel(MockModel):
             f"正文：\n{email.get('body', '')}\n\n"
             f"用户偏好：\n{memory_text}"
         )
-        try:
-            response = self._post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": (
-                                "你是个人邮件助理。生成简洁、自然、与来信人和语境匹配的"
-                                "中文邮件回复，只返回最终正文。"
-                            ),
-                        },
-                        {"role": "user", "content": prompt},
-                    ],
-                    "temperature": 0.3,
-                    "max_tokens": 800,
-                    "stream": False,
-                },
-                timeout=self.timeout_seconds,
-            )
-            response.raise_for_status()
-            payload = response.json()
-            content = payload["choices"][0]["message"]["content"]
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-            raise ModelProviderError(
-                "DeepSeek 草稿生成失败，请检查 API Key、余额、模型名称和网络连接。"
-            ) from exc
-        if not isinstance(content, str) or not content.strip():
-            raise ModelProviderError("DeepSeek 返回了空草稿，请稍后重试。")
-        return DraftResult(body=content.strip())
+        # DeepSeek 偶尔会成功返回但正文为空；仅对这种情况自动重试一次。
+        for _attempt in range(2):
+            try:
+                response = self._post(
+                    f"{self.base_url}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self._api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": self.model,
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": (
+                                    "你是个人邮件助理。生成简洁、自然、与来信人和语境匹配的"
+                                    "中文邮件回复，只返回最终正文。"
+                                ),
+                            },
+                            {"role": "user", "content": prompt},
+                        ],
+                        "temperature": 0.3,
+                        "max_tokens": 800,
+                        "stream": False,
+                    },
+                    timeout=self.timeout_seconds,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                content = payload["choices"][0]["message"]["content"]
+            except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+                raise ModelProviderError(
+                    "DeepSeek 草稿生成失败，请检查 API Key、余额、模型名称和网络连接。"
+                ) from exc
+            if isinstance(content, str) and content.strip():
+                return DraftResult(body=content.strip(), provider="deepseek")
+
+        # 连续空响应时保留流程可用，但必须明确告诉用户当前是本地模板。
+        fallback = super().draft(email, memories)
+        return DraftResult(
+            body=fallback.body,
+            provider="mock",
+            warning="DeepSeek 连续两次返回空草稿，已改用本地安全模板，请在审批中心检查并修改。",
+        )
 
     def safe_configuration(self) -> dict[str, str]:
         """返回不包含 API Key 的模型配置，供健康检查展示。"""

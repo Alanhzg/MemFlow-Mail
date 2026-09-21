@@ -62,4 +62,4 @@ class MockModel:
             f"已收到您关于“{email['subject']}”的邮件。我会按约定推进，并及时同步进展。\n\n"
             "谢谢！"
         )
-        return DraftResult(body=body)
+        return DraftResult(body=body, provider="mock")

@@ -54,6 +54,8 @@ def test_deepseek_draft_uses_sender_content_and_memory_without_annotation():
     assert "这周六晚上要不要一起吃饭" in prompt
     assert "回复朋友时自然、轻松" in prompt
     assert result.body == "小王你好，周六晚上可以，一起吃饭吧！"
+    assert result.provider == "deepseek"
+    assert result.warning is None
     assert "已应用偏好" not in result.body
 
 
@@ -67,3 +69,24 @@ def test_deepseek_error_never_exposes_api_key():
         model.draft({"subject": "测试", "body": "正文"}, [])
 
     assert "never-show-this-key" not in str(error.value)
+
+
+def test_deepseek_empty_content_retries_then_uses_safe_fallback():
+    calls = 0
+
+    def empty_post(*args: Any, **kwargs: Any) -> FakeResponse:
+        nonlocal calls
+        del args, kwargs
+        calls += 1
+        return FakeResponse({"choices": [{"message": {"content": "   "}}]})
+
+    model = DeepSeekModel(api_key="secret-key", post=empty_post)
+    result = model.draft(
+        {"from_name": "王老师", "subject": "项目进度", "body": "请确认进度。"},
+        [],
+    )
+
+    assert calls == 2
+    assert result.body
+    assert result.provider == "mock"
+    assert "本地安全模板" in (result.warning or "")
