@@ -74,7 +74,6 @@ class MockMailProvider:
     ) -> dict[str, Any]:
         if reply.get("account_id", self.account_id) != self.account_id:
             raise MailProviderError("审批任务与当前邮箱不匹配。", code="account_mismatch")
-        # 相同幂等键只产生一次模拟发送结果。
         if idempotency_key not in self._sent:
             self._sent[idempotency_key] = {
                 "provider": self.provider_name,

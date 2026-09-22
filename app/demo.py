@@ -16,7 +16,6 @@ def main() -> None:
     config = {"configurable": {"thread_id": thread_id}}
 
     print("1) 启动模拟邮件流程")
-    # 首次执行应在 review_action 节点暂停。
     paused = graph.invoke(initial_state(thread_id=thread_id), config=config)
     interrupts = paused.get("__interrupt__", ())
     if not interrupts:
@@ -25,7 +24,6 @@ def main() -> None:
     pprint(interrupts[0].value)
 
     print("3) 传入模拟批准结果并用同一 thread_id 恢复")
-    # 必须复用相同 thread_id，LangGraph 才能找到先前检查点。
     final_state = graph.invoke(
         Command(resume={"decision": "approve", "feedback": "模拟批准"}),
         config=config,

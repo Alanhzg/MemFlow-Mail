@@ -23,7 +23,6 @@ def _event(node: str, **details: Any) -> list[dict[str, Any]]:
 
 
 def parse_email(state: MailAgentState) -> dict[str, Any]:
-    # 阶段0不解析 MIME，只检查 Mock 邮件的最小必填字段。
     email = state.get("email", {})
     required = ("message_id", "from", "subject", "body")
     missing = [field for field in required if not email.get(field)]
@@ -36,7 +35,6 @@ def parse_email(state: MailAgentState) -> dict[str, Any]:
 
 
 def make_triage_email(model: MockModel):
-    # 使用工厂函数注入模型，后续可替换实现而不改动图结构。
     def triage_email(state: MailAgentState) -> dict[str, Any]:
         result = model.classify(state["email"])
         return {
@@ -59,7 +57,6 @@ def make_retrieve_memory(
     """创建可注入 SQLite 记忆读取器的检索节点。"""
 
     def retrieve_memory(state: MailAgentState) -> dict[str, Any]:
-        # 阶段0继续使用固定数据；阶段3按账户、联系人和邮件内容检索。
         memories = (
             memory_reader(
                 state["user_id"], state.get("account_id"), dict(state["email"])
@@ -228,7 +225,6 @@ def make_draft_reply(model: MockModel):
 
 
 def review_action(state: MailAgentState) -> dict[str, Any]:
-    # DRAFT 审批模型草稿；高风险邮件允许用户自己填写回复或只标记已处理。
     action = "send_email" if state["classification"] == "DRAFT" else "manual_review"
     request = {
         "action": action,
@@ -272,7 +268,6 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
         ],
         "draft_warning": state.get("draft_metadata", {}).get("warning"),
     }
-    # interrupt 会保存检查点；恢复时返回 Command(resume=...) 中的数据。
     raw_decision = interrupt(request)
     decision = ApprovalDecision.model_validate(raw_decision)
     update: dict[str, Any] = {
@@ -300,7 +295,6 @@ def make_execute_mock_action(provider: MailProvider | None = None):
             approval["decision"] == "approve"
             and (is_model_draft or is_manual_high_risk_reply)
         )
-        # 高风险邮件只有在用户亲自填写正文并批准后才能调用真实 Provider。
         if should_send:
             result = provider.send_reply(
                 {

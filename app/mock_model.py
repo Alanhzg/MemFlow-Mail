@@ -12,10 +12,8 @@ class MockModel:
     """Classify and draft with deterministic rules, without network access."""
 
     def classify(self, email: dict[str, Any]) -> TriageResult:
-        # 固定关键词优先级保证每次运行得到相同结果。
         text = f"{email.get('subject', '')} {email.get('body', '')}".lower()
 
-        # 验证码和一次性口令只需要用户查看，不应生成回复或进入发送审批。
         verification_words = (
             "验证码",
             "安全代码",
@@ -42,8 +40,6 @@ class MockModel:
                 reason="邮件包含验证码或一次性安全代码，仅需查看，无须回复",
             )
 
-        # 明确的群发头或“无需回复”说明优先于内容风险分类：这类邮件只需查看，
-        # 不应生成回复，更不应因为正文中的付款、合同等词进入人工发送审批。
         precedence = str(email.get("precedence", "")).lower()
         is_bulk_message = (
             precedence in {"bulk", "list", "junk"}
@@ -82,7 +78,6 @@ class MockModel:
                 ),
             )
 
-        # 高风险关键词最先判断，避免被普通通知规则提前命中。
         high_risk_words = (
             "password",
             "payment",
@@ -105,7 +100,6 @@ class MockModel:
                 reason="邮件涉及敏感或高风险事项",
             )
 
-        # 同时参考自动发件地址、邮件头和系统页脚，避免只凭平台名称误判。
         sender = str(email.get("from", "")).lower()
         automated_sender_words = (
             "no-reply",
@@ -177,7 +171,6 @@ class MockModel:
         )
 
     def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
-        # 未配置外部模型时使用固定模板，保证流程可重复测试。
         sender_name = email.get("from_name") or "您好"
         body = (
             f"{sender_name}，您好！\n\n"

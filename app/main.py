@@ -299,7 +299,6 @@ def create_app(
 
     frontend_dist = Path(__file__).parents[1] / "frontend" / "dist"
     if frontend_dist.is_dir():
-        # 生产构建后由 FastAPI 同源提供 React 静态文件。
         application.mount(
             "/", StaticFiles(directory=frontend_dist, html=True), name="frontend"
         )

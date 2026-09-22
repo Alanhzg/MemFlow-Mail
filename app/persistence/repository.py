@@ -202,7 +202,6 @@ class SQLiteRepository:
             USING fts5(memory_id UNINDEXED, content, tokenize='unicode61');
             """
         )
-        # 初始化时重建小规模本地全文索引，避免迁移后的旧记录缺失。
         connection.execute("DELETE FROM memories_fts")
         connection.execute(
             "INSERT INTO memories_fts(memory_id, content) SELECT memory_id, content FROM memories"
@@ -365,7 +364,6 @@ class SQLiteRepository:
                     )
                     inserted += 1
                 else:
-                    # Message-ID 相同但 UID 改变时仍更新原记录，不产生重复邮件。
                     persisted = dict(message)
                     persisted["external_id"] = existed["external_id"]
                     persisted["message_id"] = existed["external_id"]
@@ -1000,7 +998,6 @@ class SQLiteRepository:
             if contact_match:
                 score += 0.45
             if topic_match:
-                # 明显主题重叠可独立于联系人达到相关性阈值。
                 score += 0.35
             updated_at = datetime.fromisoformat(item["updated_at"])
             age_days = max(0.0, (now - updated_at).total_seconds() / 86400)
@@ -1085,7 +1082,6 @@ class SQLiteRepository:
         next_status = status or current["status"]
         next_confidence = float(current["confidence"])
         if current["status"] == "candidate" and next_status == "active":
-            # 用户明确确认候选偏好后，才让它达到正式召回的最低置信水平。
             next_confidence = max(0.8, next_confidence)
         if not next_content:
             raise ValueError("记忆内容不能为空")

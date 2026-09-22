@@ -227,7 +227,6 @@ def test_binding_qq_hides_pending_mock_approval(tmp_path):
         service.bind_qq_account("student@qq.com", "client-code-123")
 
         assert service.list_pending_approvals() == []
-        # 历史记录仍保留，只是不再混入当前 QQ 账户的审批中心。
         assert service.repository.get_approval("old-mock-risk")["status"] == "pending"
 
 

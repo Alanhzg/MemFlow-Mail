@@ -364,8 +364,6 @@ class MailWorkflowService:
             email = self.provider.get_message(email_id)
         account_id = email.get("account_id", self.provider.account_id)
 
-        # 本地产品只运行一个服务进程；把查重、执行和持久化放在同一临界区，
-        # 避免连续点击或并发 HTTP 请求同时越过查重检查。
         with self._start_lock:
             if thread_id is not None:
                 try:

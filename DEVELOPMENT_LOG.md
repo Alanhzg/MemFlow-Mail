@@ -469,3 +469,20 @@
 - 本地运行态 API 搜索验证：13 条命中数据按 `limit=2` 返回，并正确给出 `has_more=true`。
 - 当前会话没有可用浏览器实例，因此未执行自动点击和截图验收；本地应用启动成功。
 - `git diff --check`：通过。
+
+## 2026-09-22 17:43:31 +08:00
+
+### 清理代码普通注释
+
+- 删除 `app/` 与 `tests/` 中全部 Python `#` 普通注释，共清理 38 行；保留运行时可读取的 Python docstring。
+- 删除仅包含未使用 Vite 三斜线类型指令的 `frontend/src/vite-env.d.ts`；前端代码中不存在其他 JavaScript、TypeScript 或 CSS 普通注释。
+- Markdown 文档与配置说明不属于代码注释，保持不变。
+
+### 验证
+
+- `python -m compileall -q app tests`：通过。
+- `python -m pytest --basetemp=.pytest-comments-final`：87 项后端测试全部通过。
+- `npm.cmd run typecheck`：TypeScript 类型检查通过。
+- `npm.cmd run test:ui`：UI 冒烟测试通过。
+- `npm.cmd run build`：Vite 生产构建通过，共转换 27 个模块。
+- 全仓代码注释标记复查与 `git diff --check`：通过。

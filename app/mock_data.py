@@ -1,6 +1,5 @@
 """阶段0演示和测试使用的模拟数据。Mock data used by the stage 0 demo and tests."""
 
-# 默认演示邮件会被稳定分类为 DRAFT。
 MOCK_DRAFT_EMAIL = {
     "message_id": "mock-001",
     "from": "teacher@example.com",
@@ -10,7 +9,6 @@ MOCK_DRAFT_EMAIL = {
     "body": "请回复本周项目进度，并确认周五前能否提交演示版本。",
 }
 
-# 四类样例分别覆盖阶段0的全部分类路由。
 MOCK_EMAILS = {
     "draft": MOCK_DRAFT_EMAIL,
     "ignore": {
@@ -33,7 +31,6 @@ MOCK_EMAILS = {
     },
 }
 
-# 阶段0使用固定内存数据模拟长期记忆检索结果。
 MOCK_MEMORIES = [
     {
         "memory_id": "mem-001",

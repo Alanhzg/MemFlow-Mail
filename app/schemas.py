@@ -40,7 +40,6 @@ class ApprovalDecision(BaseModel):
 
     @model_validator(mode="after")
     def edited_draft_only_when_approved(self) -> "ApprovalDecision":
-        # 拒绝发送时不接受修改后的草稿，避免审批语义冲突。
         if self.decision == "reject" and self.edited_draft is not None:
             raise ValueError("edited_draft is only valid for an approved action")
         return self

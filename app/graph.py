@@ -37,7 +37,6 @@ def build_graph(
     model = model or MockModel()
     builder = StateGraph(MailAgentState)
 
-    # 注册邮件处理、记忆规则和人工审批节点。
     builder.add_node("parse_email", parse_email)
     builder.add_node("triage_email", make_triage_email(model))
     builder.add_node("retrieve_memory", make_retrieve_memory(memory_reader))
@@ -48,7 +47,6 @@ def build_graph(
     builder.add_node("execute_mock_action", make_execute_mock_action(provider))
     builder.add_node("update_memory", make_update_memory(memory_writer))
 
-    # 分类前是公共主链，分类后按处置类型选择分支。
     builder.add_edge(START, "parse_email")
     builder.add_edge("parse_email", "triage_email")
     builder.add_conditional_edges(
@@ -74,7 +72,6 @@ def build_graph(
     builder.add_edge("execute_mock_action", "update_memory")
     builder.add_edge("update_memory", END)
 
-    # 未注入检查点时保持阶段0的内存模式，阶段1服务会注入 SqliteSaver。
     return builder.compile(
         checkpointer=checkpointer if checkpointer is not None else InMemorySaver()
     )

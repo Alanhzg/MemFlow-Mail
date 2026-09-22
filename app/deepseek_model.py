@@ -58,7 +58,6 @@ class DeepSeekModel(MockModel):
             f"强相关用户偏好：\n{memory_text}\n\n"
             f"系统背景规则（不得降低安全等级）：\n{rule_text}"
         )
-        # DeepSeek 偶尔会成功返回但正文为空；仅对这种情况自动重试一次。
         for _attempt in range(2):
             try:
                 response = self._post(
@@ -69,7 +68,6 @@ class DeepSeekModel(MockModel):
                     },
                     json={
                         "model": self.model,
-                        # 邮件草稿只需要最终正文，关闭思考模式可避免推理耗尽输出额度。
                         "thinking": {"type": "disabled"},
                         "messages": [
                             {
@@ -97,7 +95,6 @@ class DeepSeekModel(MockModel):
             if isinstance(content, str) and content.strip():
                 return DraftResult(body=content.strip(), provider="deepseek")
 
-        # 连续空响应时保留流程可用，但必须明确告诉用户当前是本地模板。
         fallback = super().draft(email, memories)
         return DraftResult(
             body=fallback.body,
