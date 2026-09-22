@@ -23,6 +23,7 @@ def _raw_chinese_message() -> bytes:
     message["Subject"] = "项目进度确认"
     message["Auto-Submitted"] = "auto-generated"
     message["Precedence"] = "bulk"
+    message["List-ID"] = "project-updates.example.com"
     message["List-Unsubscribe"] = "<mailto:unsubscribe@example.com>"
     message.set_content("请回复本周项目进度。")
     message.add_alternative(
@@ -53,6 +54,7 @@ def test_parse_chinese_message_thread_and_attachment_metadata():
     assert parsed["references"] == ["<root@example.com>", "<parent@example.com>"]
     assert parsed["auto_submitted"] == "auto-generated"
     assert parsed["precedence"] == "bulk"
+    assert parsed["list_id"] == "project-updates.example.com"
     assert parsed["list_unsubscribe"] == "<mailto:unsubscribe@example.com>"
     assert parsed["attachments"] == [
         {

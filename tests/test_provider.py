@@ -66,6 +66,35 @@ def test_english_one_time_password_is_notify_before_password_risk_rule():
     assert result.risk_level == "low"
 
 
+def test_bulk_message_is_notify_even_when_it_requests_a_reply():
+    result = MockModel().classify(
+        {
+            "from": "events@example.com",
+            "subject": "参会确认",
+            "body": "请回复是否参会。",
+            "precedence": "bulk",
+        }
+    )
+
+    assert result.classification == "NOTIFY"
+    assert result.risk_level == "low"
+    assert "群发" in result.reason
+
+
+def test_explicit_no_reply_is_notify_before_high_risk_rule():
+    result = MockModel().classify(
+        {
+            "from": "finance@example.com",
+            "subject": "付款状态通知",
+            "body": "本月付款已经完成，此邮件无需回复。",
+        }
+    )
+
+    assert result.classification == "NOTIFY"
+    assert result.risk_level == "low"
+    assert "无需回复" in result.reason
+
+
 def test_social_platform_system_push_is_notify_without_reply():
     result = MockModel().classify(
         {

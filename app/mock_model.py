@@ -42,6 +42,46 @@ class MockModel:
                 reason="邮件包含验证码或一次性安全代码，仅需查看，无须回复",
             )
 
+        # 明确的群发头或“无需回复”说明优先于内容风险分类：这类邮件只需查看，
+        # 不应生成回复，更不应因为正文中的付款、合同等词进入人工发送审批。
+        precedence = str(email.get("precedence", "")).lower()
+        is_bulk_message = (
+            precedence in {"bulk", "list", "junk"}
+            or bool(email.get("list_id"))
+            or bool(email.get("list_unsubscribe"))
+        )
+        no_reply_phrases = (
+            "无需回复",
+            "无须回复",
+            "不需要回复",
+            "不用回复",
+            "不必回复",
+            "请勿回复",
+            "勿回复",
+            "no reply needed",
+            "no reply is needed",
+            "no reply required",
+            "no reply is required",
+            "no need to reply",
+            "no need to respond",
+            "do not reply",
+            "please don't reply",
+            "please do not reply",
+            "this mailbox is not monitored",
+            "this email address is not monitored",
+        )
+        explicitly_no_reply = any(phrase in text for phrase in no_reply_phrases)
+        if is_bulk_message or explicitly_no_reply:
+            return TriageResult(
+                classification="NOTIFY",
+                risk_level="low",
+                reason=(
+                    "邮件属于群发内容，仅需查看，无须回复"
+                    if is_bulk_message
+                    else "邮件明确说明无需回复，仅需查看"
+                ),
+            )
+
         # 高风险关键词最先判断，避免被普通通知规则提前命中。
         high_risk_words = (
             "password",
@@ -78,10 +118,9 @@ class MockModel:
             "mailer-daemon",
         )
         auto_submitted = str(email.get("auto_submitted", "")).lower()
-        precedence = str(email.get("precedence", "")).lower()
         has_automatic_header = (
             auto_submitted not in {"", "no"}
-            or precedence in {"bulk", "list", "junk", "auto_reply"}
+            or precedence == "auto_reply"
         )
         automated_footer_words = (
             "此邮件发给",

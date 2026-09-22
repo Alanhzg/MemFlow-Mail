@@ -115,6 +115,7 @@ def parse_message(
         "references": str(message.get("references", "")).split(),
         "auto_submitted": str(message.get("auto-submitted", "")).strip(),
         "precedence": str(message.get("precedence", "")).strip(),
+        "list_id": str(message.get("list-id", "")).strip(),
         "list_unsubscribe": str(message.get("list-unsubscribe", "")).strip(),
         "account_id": account_id,
         "uid": uid,

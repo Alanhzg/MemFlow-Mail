@@ -433,3 +433,18 @@
 - `npm.cmd run test:ui`：审批、日历、记忆和轨迹组件冒烟测试通过。
 - `npm.cmd run build`：Vite 生产构建通过，共转换 26 个模块。
 - `git diff --check`：通过。
+
+## 2026-09-22 16:36:44 +08:00
+
+### 群发与无需回复邮件不再进入审批
+
+- 将 RFC 群发信号 `Precedence: bulk/list/junk`、`List-ID` 和 `List-Unsubscribe` 作为明确的群发识别依据，并在 QQ MIME 解析结果中新增 `list_id`。
+- 增加“无需回复、无须回复、不需要回复、请勿回复、no reply required、no need to respond、do not reply”等中英文明确说明的确定性分类规则。
+- 群发或明确无需回复的邮件优先归类为 `NOTIFY / low`；即使正文包含“请回复”或付款、合同等词，也只供查看，不生成草稿、不检索记忆、不创建发送或人工审批任务。
+- README 同步说明这一行为边界；新增分类优先级、MIME 邮件头和完整 LangGraph 无审批路径测试。
+
+### 验证
+
+- 群发/无需回复分类、QQ MIME 解析和完整流程聚焦测试通过。
+- `python -m pytest --basetemp=.pytest-no-reply-full`：85 项后端测试全部通过。
+- `git diff --check`：通过。

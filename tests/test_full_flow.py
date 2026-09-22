@@ -98,3 +98,40 @@ def test_system_push_flow_finishes_without_draft_or_approval():
     assert final["classification"] == "NOTIFY"
     assert "draft" not in final
     assert "__interrupt__" not in final
+
+
+def test_bulk_or_explicit_no_reply_flow_never_creates_approval():
+    graph = build_graph()
+    messages = [
+        {
+            "message_id": "bulk-announcement",
+            "account_id": "mock-account",
+            "from": "team@example.com",
+            "subject": "群发公告",
+            "body": "请回复确认收到。",
+            "list_id": "announcements.example.com",
+        },
+        {
+            "message_id": "explicit-no-reply",
+            "account_id": "mock-account",
+            "from": "finance@example.com",
+            "subject": "合同付款状态",
+            "body": "合同付款已经完成，本邮件无需回复。",
+        },
+    ]
+
+    for index, email in enumerate(messages):
+        thread_id = f"no-reply-flow-{index}"
+        final = graph.invoke(
+            initial_state(email, thread_id=thread_id),
+            config={"configurable": {"thread_id": thread_id}},
+        )
+
+        assert final["classification"] == "NOTIFY"
+        assert "draft" not in final
+        assert "__interrupt__" not in final
+        assert [event["node"] for event in final["trace_events"]] == [
+            "parse_email",
+            "triage_email",
+            "update_memory",
+        ]
