@@ -19,7 +19,7 @@ def test_health_and_mock_messages(tmp_path):
     assert health.status_code == 200
     assert health.json() == {
         "status": "ok",
-        "stage": "3",
+        "stage": "4",
         "provider": "mock",
         "model": "mock",
     }

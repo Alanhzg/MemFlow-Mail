@@ -2,6 +2,8 @@ import type {
   AgentRun,
   ApprovalDecision,
   ApprovalTask,
+  CalendarApproval,
+  CalendarEvent,
   MailMessage,
   MailAccountStatus,
   MemoryRecord,
@@ -21,6 +23,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     return undefined as T;
   }
   return response.json() as Promise<T>;
+}
+
+function calendarEventInput(event?: CalendarEvent) {
+  if (!event) return undefined;
+  return {
+    title: event.title,
+    start_at: event.start_at,
+    end_at: event.end_at,
+    timezone: event.timezone,
+    attendees: event.attendees,
+    description: event.description,
+  };
 }
 
 export const api = {
@@ -60,6 +74,28 @@ export const api = {
     }),
   deleteMemory: (memoryId: string) =>
     request<void>(`/api/memories/${memoryId}`, { method: "DELETE" }),
+  calendarEvents: () => request<CalendarEvent[]>("/api/calendar/events"),
+  calendarApprovals: () =>
+    request<CalendarApproval[]>("/api/calendar/approvals"),
+  proposeCalendar: (
+    action: "create" | "update" | "delete",
+    event?: CalendarEvent,
+    eventId?: string,
+  ) =>
+    request<CalendarApproval>("/api/calendar/proposals", {
+      method: "POST",
+      body: JSON.stringify({ action, event: calendarEventInput(event), event_id: eventId }),
+    }),
+  decideCalendar: (
+    taskId: string,
+    decision: "approve" | "reject",
+    event?: CalendarEvent,
+    feedback?: string,
+  ) =>
+    request<Record<string, unknown>>(`/api/calendar/approvals/${taskId}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ decision, event: calendarEventInput(event), feedback }),
+    }),
   startRun: (emailId: string) =>
     request<AgentRun>("/api/runs", {
       method: "POST",

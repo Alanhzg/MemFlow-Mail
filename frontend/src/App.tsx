@@ -3,6 +3,8 @@ import { api } from "./api";
 import type {
   AgentRun,
   ApprovalTask,
+  CalendarApproval,
+  CalendarEvent,
   MailAccountStatus,
   MailMessage,
   MemoryRecord,
@@ -14,6 +16,7 @@ const navigation: Array<{ id: Page; label: string; hint: string }> = [
   { id: "inbox", label: "收件箱", hint: "选择邮件" },
   { id: "detail", label: "邮件详情", hint: "启动处理" },
   { id: "approvals", label: "审批中心", hint: "人工确认" },
+  { id: "calendar", label: "日程", hint: "建议与审批" },
   { id: "memories", label: "记忆", hint: "查看偏好" },
   { id: "trace", label: "执行轨迹", hint: "检查状态" },
 ];
@@ -39,6 +42,11 @@ const pageGuides: Record<Page, { purpose: string; steps: string[]; note: string 
     steps: ["普通邮件检查模型草稿；高风险邮件由你手写回复", "按需要填写反馈", "选择发送、仅标记已处理或暂不处理"],
     note: "高风险邮件绝不会自动发送；只有你亲自填写正文并点击“发送我写的回复”才会发送。",
   },
+  calendar: {
+    purpose: "查看邮件识别出的日程建议，或手动提交日程创建和删除申请。",
+    steps: ["检查待审批建议的标题和时间", "必要时修改内容", "批准后才会写入日历"],
+    note: "查询日程可以直接执行；创建、修改和删除始终需要你明确批准。",
+  },
   memories: {
     purpose: "告诉系统你的长期偏好和处理规则，也可以管理系统从反馈中学到的内容。",
     steps: ["新增“回复偏好”或“处理规则”", "选择只用于当前邮箱还是全部邮箱", "定期检查、修改或停用"],
@@ -61,6 +69,8 @@ export default function App() {
   const [account, setAccount] = useState<MailAccountStatus>({ connected: false, provider: "mock" });
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [approvals, setApprovals] = useState<ApprovalTask[]>([]);
+  const [calendarApprovals, setCalendarApprovals] = useState<CalendarApproval[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [selectedEmailId, setSelectedEmailId] = useState("");
   const [selectedRunId, setSelectedRunId] = useState("");
@@ -76,18 +86,22 @@ export default function App() {
       setNotice("");
     }
     try {
-      const [nextAccount, nextMessages, nextRuns, nextApprovals, nextMemories] = await Promise.all([
+      const [nextAccount, nextMessages, nextRuns, nextApprovals, nextMemories, nextCalendarApprovals, nextCalendarEvents] = await Promise.all([
         api.account(),
         api.messages(),
         api.runs(),
         api.approvals(),
         api.memories(),
+        api.calendarApprovals(),
+        api.calendarEvents(),
       ]);
       setAccount(nextAccount);
       setMessages(nextMessages);
       setRuns(nextRuns);
       setApprovals(nextApprovals);
       setMemories(nextMemories);
+      setCalendarApprovals(nextCalendarApprovals);
+      setCalendarEvents(nextCalendarEvents);
       setSelectedEmailId((current) =>
         nextMessages.some((message) => message.message_id === current)
           ? current
@@ -211,18 +225,33 @@ export default function App() {
     }
   }
 
+  async function changeCalendar(action: () => Promise<unknown>, success: string) {
+    setBusy(true);
+    try {
+      await action();
+      await refresh();
+      setNotice(success);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "日程操作失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">M</div>
-          <div><strong>MemFlow Mail</strong><span>Stage 3 · Hierarchical Memory</span></div>
+          <div><strong>MemFlow Mail</strong><span>Stage 4 · Calendar + Memory</span></div>
         </div>
         <nav>
           {navigation.map((item) => (
             <button key={item.id} className={page === item.id ? "nav-active" : ""} onClick={() => setPage(item.id)}>
               <span>{item.label}</span><small>{item.hint}</small>
               {item.id === "approvals" && approvals.length > 0 && <b>{approvals.length}</b>}
+              {item.id === "calendar" && calendarApprovals.length > 0 && <b>{calendarApprovals.length}</b>}
             </button>
           ))}
         </nav>
@@ -271,6 +300,20 @@ export default function App() {
         )}
 
         {page === "approvals" && <ApprovalList tasks={approvals} busy={busy} onDecide={decide} />}
+
+        {page === "calendar" && (
+          <CalendarPanel
+            approvals={calendarApprovals}
+            events={calendarEvents}
+            busy={busy}
+            onPropose={(action, event, eventId) =>
+              changeCalendar(() => api.proposeCalendar(action, event, eventId), "日程操作已提交审批")
+            }
+            onDecide={(taskId, decision, event) =>
+              changeCalendar(() => api.decideCalendar(taskId, decision, event), decision === "approve" ? "日程操作已执行" : "日程建议已拒绝")
+            }
+          />
+        )}
 
         {page === "memories" && (
           <MemoryPanel
@@ -323,6 +366,47 @@ function ApprovalList({ tasks, busy, onDecide }: { tasks: ApprovalTask[]; busy: 
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   if (tasks.length === 0) return <section className="panel empty"><h2>没有待审批任务</h2><p>处理 DRAFT 或 ESCALATE 邮件后，任务会出现在这里。</p></section>;
   return <section className="stack">{tasks.map((task) => { const rawOriginal = task.request.payload.body ?? ""; const displayOriginal = rawOriginal.replace(/\n\n（已应用偏好：.*）\s*$/u, ""); const draft = drafts[task.thread_id] ?? displayOriginal; const isSend = task.request.action === "send_email"; const evidence = task.request.memory_evidence ?? []; return <article className="panel approval-card" key={task.task_id}><div className="section-heading"><div><h2>{isSend ? "发送邮件审批" : "高风险人工处理"}</h2><p>{task.request.payload.subject}</p><small>{task.thread_id}</small></div><Badge tone={task.request.risk_level === "high" ? "danger" : "warning"}>{task.request.risk_level}</Badge></div>{task.request.draft_warning && <div className="inline-warning"><strong>草稿已安全回退</strong><span>{task.request.draft_warning}</span></div>}<div className="reason-row">{task.request.reason_codes.map((reason) => <Badge key={reason}>{reason}</Badge>)}</div><label>{isSend ? "回复草稿" : "人工回复内容（可选）"}<textarea rows={7} value={draft} onChange={(event) => setDrafts({ ...drafts, [task.thread_id]: event.target.value })} placeholder={isSend ? "检查并修改模型生成的回复" : "系统不会为高风险邮件自动生成草稿。如需回复，请在这里亲自填写完整正文。"} /></label>{evidence.length > 0 && <div className="memory-evidence"><strong>这份草稿参考了以下记忆</strong>{evidence.map((item) => <div key={item.memory_id}><div><Badge tone="info">{item.memory_type}</Badge><span>{item.content}</span></div><small>来源：{item.source_type} / {item.source_id}{item.score !== undefined ? ` · 匹配分 ${item.score.toFixed(2)}` : ""}</small></div>)}</div>}<label>告诉系统这次应该学到什么（可选）<input value={feedback[task.thread_id] ?? ""} onChange={(event) => setFeedback({ ...feedback, [task.thread_id]: event.target.value })} placeholder="例如：给老师回复时先明确交付日期" /></label><p className="action-hint">{isSend ? "请先检查收件人和正文。点击“批准并发送”后会发送真实邮件。" : "系统不会自动回复高风险邮件。填写正文后可由你明确发送，也可以只标记为已人工处理。"}</p><div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task, false, draft, feedback[task.thread_id] ?? "")}>{isSend ? "拒绝，不发送" : "暂不处理"}</button>{!isSend && <button className="secondary" disabled={busy} onClick={() => void onDecide(task, true, "", feedback[task.thread_id] ?? "")}>不发送，仅标记已处理</button>}<button className="primary" disabled={busy || (!isSend && !draft.trim())} onClick={() => void onDecide(task, true, draft, feedback[task.thread_id] ?? "")}>{isSend ? "批准并发送" : "发送我写的回复"}</button></div></article>; })}</section>;
+}
+
+function toLocalDateTime(value: string) {
+  const date = new Date(value);
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function CalendarPanel({
+  approvals,
+  events,
+  busy,
+  onPropose,
+  onDecide,
+}: {
+  approvals: CalendarApproval[];
+  events: CalendarEvent[];
+  busy: boolean;
+  onPropose: (action: "create" | "update" | "delete", event?: CalendarEvent, eventId?: string) => Promise<void>;
+  onDecide: (taskId: string, decision: "approve" | "reject", event?: CalendarEvent) => Promise<void>;
+}) {
+  const initialStart = new Date(Date.now() + 3600000);
+  initialStart.setMinutes(0, 0, 0);
+  const [title, setTitle] = useState("");
+  const [startAt, setStartAt] = useState(toLocalDateTime(initialStart.toISOString()));
+  const [endAt, setEndAt] = useState(toLocalDateTime(new Date(initialStart.getTime() + 3600000).toISOString()));
+  const [description, setDescription] = useState("");
+  const [edits, setEdits] = useState<Record<string, CalendarEvent>>({});
+  const [eventEdits, setEventEdits] = useState<Record<string, CalendarEvent>>({});
+  const [editingEventId, setEditingEventId] = useState("");
+  const actionNames = { create: "创建日程", update: "修改日程", delete: "删除日程" };
+
+  function editedEvent(task: CalendarApproval) {
+    return edits[task.task_id] ?? task.event;
+  }
+
+  return <section className="stack">
+    {approvals.length > 0 && <article className="panel"><div className="section-heading"><div><h2>待审批的日程操作</h2><p>邮件建议和手动操作都不会直接写入日历，请逐条确认。</p></div><Badge tone="warning">{approvals.length} 项</Badge></div><div className="calendar-approval-list">{approvals.map((task) => { const event = editedEvent(task); const editable = task.action !== "delete"; return <div className="calendar-approval" key={task.task_id}><div className="calendar-approval-title"><Badge tone="warning">{actionNames[task.action]}</Badge>{task.source_thread_id && <span>来自邮件处理</span>}</div>{editable ? <><label>标题<input value={event.title} onChange={(change) => setEdits({ ...edits, [task.task_id]: { ...event, title: change.target.value } })} /></label><div className="calendar-time-grid"><label>开始时间<input type="datetime-local" value={toLocalDateTime(event.start_at)} onChange={(change) => setEdits({ ...edits, [task.task_id]: { ...event, start_at: new Date(change.target.value).toISOString() } })} /></label><label>结束时间<input type="datetime-local" value={toLocalDateTime(event.end_at)} onChange={(change) => setEdits({ ...edits, [task.task_id]: { ...event, end_at: new Date(change.target.value).toISOString() } })} /></label></div></> : <div className="calendar-delete-preview"><strong>{event.title}</strong><span>{new Date(event.start_at).toLocaleString("zh-CN", { hour12: false })}</span></div>}<div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task.task_id, "reject")}>拒绝</button><button className="primary" disabled={busy || !event.title.trim()} onClick={() => void onDecide(task.task_id, "approve", editable ? event : undefined)}>批准{actionNames[task.action]}</button></div></div>; })}</div></article>}
+    <article className="panel"><div className="section-heading"><div><h2>新建日程申请</h2><p>提交后先进入上方审批区，批准后才会真正创建。</p></div><Badge tone="info">MockCalendar</Badge></div><label>日程标题<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="例如：项目周会" /></label><div className="calendar-time-grid"><label>开始时间<input type="datetime-local" value={startAt} onChange={(event) => setStartAt(event.target.value)} /></label><label>结束时间<input type="datetime-local" value={endAt} onChange={(event) => setEndAt(event.target.value)} /></label></div><label>备注（可选）<textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label><div className="actions"><button className="primary" disabled={busy || !title.trim() || !startAt || !endAt} onClick={async () => { await onPropose("create", { title: title.trim(), start_at: new Date(startAt).toISOString(), end_at: new Date(endAt).toISOString(), timezone: "Asia/Shanghai", attendees: [], description }); setTitle(""); setDescription(""); }}>提交创建申请</button></div></article>
+    <article className="panel"><div className="section-heading"><div><h2>已批准的日程</h2><p>当前由本地 MockCalendar 执行，后续可替换为飞书日历。</p></div><Badge tone="success">{events.length} 项</Badge></div>{events.length === 0 ? <div className="empty compact-empty">还没有已创建的日程</div> : <div className="calendar-event-grid">{events.map((event) => { const eventId = event.event_id ?? ""; const editing = editingEventId === eventId; const draft = eventEdits[eventId] ?? event; return <div className={`calendar-event ${editing ? "calendar-event-editing" : ""}`} key={eventId}>{editing ? <div className="calendar-event-editor"><label>标题<input value={draft.title} onChange={(change) => setEventEdits({ ...eventEdits, [eventId]: { ...draft, title: change.target.value } })} /></label><label>开始<input type="datetime-local" value={toLocalDateTime(draft.start_at)} onChange={(change) => { if (change.target.value) setEventEdits({ ...eventEdits, [eventId]: { ...draft, start_at: new Date(change.target.value).toISOString() } }); }} /></label><label>结束<input type="datetime-local" value={toLocalDateTime(draft.end_at)} onChange={(change) => { if (change.target.value) setEventEdits({ ...eventEdits, [eventId]: { ...draft, end_at: new Date(change.target.value).toISOString() } }); }} /></label></div> : <div><strong>{event.title}</strong><span>{new Date(event.start_at).toLocaleString("zh-CN", { hour12: false })}</span><span>至 {new Date(event.end_at).toLocaleString("zh-CN", { hour12: false })}</span></div>}<div className="calendar-event-actions">{editing ? <><button className="secondary" disabled={busy} onClick={() => setEditingEventId("")}>取消</button><button className="primary" disabled={busy || !draft.title.trim()} onClick={async () => { await onPropose("update", draft, eventId); setEditingEventId(""); }}>提交修改申请</button></> : <><button className="secondary" disabled={busy} onClick={() => { setEventEdits({ ...eventEdits, [eventId]: event }); setEditingEventId(eventId); }}>修改</button><button className="secondary danger" disabled={busy} onClick={() => void onPropose("delete", undefined, eventId)}>申请删除</button></>}</div></div>; })}</div>}</article>
+  </section>;
 }
 
 function MemoryPanel({

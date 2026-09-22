@@ -7,7 +7,7 @@ def route_after_triage(state: MailAgentState) -> str:
     """根据分类选择后续节点，避免无须回复的邮件生成草稿。"""
 
     routes = {
-        "DRAFT": "retrieve_memory",
+        "DRAFT": "suggest_calendar",
         "ESCALATE": "review_action",
         "IGNORE": "update_memory",
         "NOTIFY": "update_memory",

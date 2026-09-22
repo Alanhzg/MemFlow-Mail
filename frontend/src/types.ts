@@ -1,4 +1,4 @@
-export type Page = "account" | "inbox" | "detail" | "approvals" | "memories" | "trace";
+export type Page = "account" | "inbox" | "detail" | "approvals" | "calendar" | "memories" | "trace";
 
 export interface MailAccountStatus {
   connected: boolean;
@@ -113,4 +113,24 @@ export interface ApprovalDecision {
   decision: "approve" | "reject";
   edited_draft?: string;
   feedback?: string;
+}
+
+export interface CalendarEvent {
+  event_id?: string;
+  provider?: string;
+  title: string;
+  start_at: string;
+  end_at: string;
+  timezone: string;
+  attendees: string[];
+  description: string;
+}
+
+export interface CalendarApproval {
+  task_id: string;
+  source_thread_id?: string | null;
+  action: "create" | "update" | "delete";
+  event_id?: string | null;
+  status: string;
+  event: CalendarEvent;
 }

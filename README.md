@@ -1,9 +1,10 @@
-# MemFlow Mail（阶段3：分层长期记忆）
+# MemFlow Mail（阶段4A：日程建议与安全审批）
 
 MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支在单 QQ 邮箱、
-FastAPI + React、HITL 审批和可选 DeepSeek 草稿的基础上，实现阶段3四层
-记忆系统。记忆存储在本地 SQLite 中，并通过 FTS、联系人、账户范围、置信度
-和重要度进行可解释检索；任何真实发送仍必须先经过人工审批。
+FastAPI + React、HITL 审批、可选 DeepSeek 草稿和阶段3四层记忆的基础上，
+完成阶段4的第一条可运行纵切：从邮件识别明确的日程时间，生成日程建议，
+并通过独立人工审批后交给统一 CalendarProvider 执行。当前默认使用可重复的
+本地 MockCalendar，不连接真实第三方日历。
 
 ## 技术栈
 
@@ -13,6 +14,7 @@ FastAPI + React、HITL 审批和可选 DeepSeek 草稿的基础上，实现阶�
 - SQLite 业务仓库
 - SQLite FTS5 全文检索
 - Pydantic / Pydantic Settings
+- tzdata（Windows 时区数据）
 - Python IMAP / SMTP / email
 - Cryptography Fernet 凭据加密
 - React 19 + TypeScript + Vite
@@ -28,14 +30,17 @@ FastAPI Application
         ↓
 MailWorkflowService
    ├── MockMailProvider / QQMailProvider
+   ├── MockCalendarProvider
    ├── LangGraph
    │      └── SQLite Checkpointer
    ├── Memory Retrieval / Update
+   ├── Calendar Suggestion / HITL
    └── SQLiteRepository
           ├── agent_runs / approval_tasks / memories
           ├── memories_fts
           ├── mail_accounts / mail_sync_states
-          └── mail_messages
+          ├── mail_messages
+          └── calendar_approval_tasks / calendar_events
 ```
 
 ## 当前能力
@@ -55,6 +60,11 @@ MailWorkflowService
 - 重复反馈自动累积证据并提高候选偏好的置信度；
 - 明确新增、编辑、启用、停用和软删除长期记忆；
 - 审批草稿展示本次使用的记忆及其来源；
+- 从含明确日期和时间的邮件中提取日程建议；
+- 日程创建、修改和删除全部先进入独立 HITL 审批；
+- 日程审批前可修改标题和时间，批准后才由 CalendarProvider 执行；
+- 本地日程在 SQLite 中持久化，服务重启后仍可恢复；
+- 直接查询已有日程和空闲时段，不要求审批；
 - 查看结构化执行轨迹；
 - FastAPI 自动生成 OpenAPI 文档；
 - React 开发模式支持热更新；
@@ -78,6 +88,7 @@ app/
 ├── schemas.py              # 模型与审批 Schema
 ├── providers/mail.py       # MailProvider 与 Mock 实现
 ├── providers/imap_smtp.py  # QQ IMAP/SMTP 与 MIME 解析
+├── providers/calendar.py   # CalendarProvider 与 Mock 日历
 ├── security_credentials.py # 授权码加密
 └── persistence/repository.py
 
@@ -227,6 +238,11 @@ http://127.0.0.1:8000
 | POST | `/api/memories` | 新增明确偏好或规则 |
 | PATCH | `/api/memories/{memory_id}` | 编辑、启用或停用记忆 |
 | DELETE | `/api/memories/{memory_id}` | 软删除记忆 |
+| GET | `/api/calendar/events` | 查询已批准日程 |
+| GET | `/api/calendar/free-slots` | 查询空闲时段 |
+| GET | `/api/calendar/approvals` | 查询待审批日程操作 |
+| POST | `/api/calendar/proposals` | 提交日程写操作申请 |
+| POST | `/api/calendar/approvals/{task_id}/decision` | 批准或拒绝日程操作 |
 
 ## 测试与构建
 
@@ -238,18 +254,20 @@ npm.cmd run build
 
 ## 阶段边界
 
-当前实现范围是阶段3的本地分层记忆版本，不包含：
+当前实现范围是阶段4A的本地日程纵切，不包含：
 
 - 网易、Gmail、Outlook 或多邮箱统一收件箱；
 - 附件内容下载和解析（只保存名称、类型和大小）；
 - 自动发送或绕过 HITL；
 - 使用 DeepSeek 自动判断或降低高风险邮件等级；
 - PostgreSQL、向量数据库、Celery、Kafka 或 Docker；
-- 阶段4定义的正式生产前端。
+- 飞书、钉钉、企业微信、Google 或 Outlook 等真实日历接入；
+- 登录注册、多邮箱统一账户体系和阶段4完整产品页面；
+- 正式评估集、线上监控和生产部署。
 
-阶段3仍刻意使用 SQLite + FTS5，不引入向量数据库。当前检索适合单用户、
-单 QQ 邮箱的本地 MVP；后续扩展多邮箱时可继续沿用 `user_id + account_id`
-的隔离字段。
+阶段4A仍刻意使用 SQLite + FTS5，不引入向量数据库。MockCalendar 通过统一
+`CalendarProvider` 接口隔离，后续接入真实日历时可以替换 Provider，而无需
+绕过现有 HITL 安全边界。当前版本仍适合单用户、单 QQ 邮箱的本地 MVP。
 
 代码级验收与离线测试不需要真实授权码。最终的真实 QQ 联调验收需要用户
 在本机页面中自行输入授权码；授权码不应粘贴到聊天、源码或 Git 提交中。

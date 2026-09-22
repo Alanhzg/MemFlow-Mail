@@ -70,6 +70,27 @@ class SQLiteRepository:
                     updated_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS calendar_approval_tasks (
+                    task_id TEXT PRIMARY KEY,
+                    source_id TEXT NOT NULL UNIQUE,
+                    source_thread_id TEXT,
+                    action TEXT NOT NULL,
+                    event_id TEXT,
+                    status TEXT NOT NULL,
+                    event_json TEXT NOT NULL,
+                    decision_json TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS calendar_events (
+                    event_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    event_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS mail_accounts (
                     account_id TEXT PRIMARY KEY,
                     provider TEXT NOT NULL UNIQUE,
@@ -432,6 +453,136 @@ class SQLiteRepository:
                 "SELECT * FROM approval_tasks WHERE status='pending' ORDER BY created_at"
             ).fetchall()
         return [self._approval_row(row) for row in rows]
+
+    def save_calendar_approval(
+        self,
+        *,
+        action: str,
+        event: dict[str, Any],
+        event_id: str | None = None,
+        source_thread_id: str | None = None,
+    ) -> dict[str, Any]:
+        """保存必须由用户决定的日历写操作。"""
+
+        if action not in {"create", "update", "delete"}:
+            raise ValueError("不支持的日历操作")
+        now = _now()
+        source_id = (
+            f"thread:{source_thread_id}:calendar"
+            if source_thread_id
+            else f"user:{uuid5(NAMESPACE_URL, f'{action}:{event_id}:{event}:{now}').hex}"
+        )
+        task_id = f"calendar-{uuid5(NAMESPACE_URL, source_id).hex[:16]}"
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO calendar_approval_tasks (
+                    task_id, source_id, source_thread_id, action, event_id,
+                    status, event_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+                ON CONFLICT(source_id) DO UPDATE SET
+                    action=excluded.action,
+                    event_id=excluded.event_id,
+                    event_json=excluded.event_json,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    task_id,
+                    source_id,
+                    source_thread_id,
+                    action,
+                    event_id,
+                    json.dumps(event, ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
+        return self.get_calendar_approval(task_id)
+
+    def get_calendar_approval(self, task_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM calendar_approval_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"未找到日程审批：{task_id}")
+        item = dict(row)
+        item["event"] = json.loads(item.pop("event_json"))
+        decision_json = item.pop("decision_json")
+        item["decision"] = json.loads(decision_json) if decision_json else None
+        return item
+
+    def list_calendar_approvals(self, *, status: str = "pending") -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT task_id FROM calendar_approval_tasks
+                WHERE status=? ORDER BY created_at
+                """,
+                (status,),
+            ).fetchall()
+        return [self.get_calendar_approval(row["task_id"]) for row in rows]
+
+    def complete_calendar_approval(
+        self, task_id: str, decision: dict[str, Any]
+    ) -> None:
+        status = "approved" if decision["decision"] == "approve" else "rejected"
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE calendar_approval_tasks
+                SET status=?, decision_json=?, updated_at=?
+                WHERE task_id=? AND status='pending'
+                """,
+                (status, json.dumps(decision, ensure_ascii=False), _now(), task_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("日程审批不存在或已经处理")
+
+    def save_calendar_event(self, event: dict[str, Any]) -> dict[str, Any]:
+        now = _now()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO calendar_events (
+                    event_id, provider, event_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(event_id) DO UPDATE SET
+                    provider=excluded.provider,
+                    event_json=excluded.event_json,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    event["event_id"],
+                    event.get("provider", "unknown"),
+                    json.dumps(event, ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
+        return event
+
+    def list_calendar_events(self) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT event_json FROM calendar_events ORDER BY updated_at"
+            ).fetchall()
+        return [json.loads(row["event_json"]) for row in rows]
+
+    def get_calendar_event(self, event_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT event_json FROM calendar_events WHERE event_id=?", (event_id,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"未找到日程：{event_id}")
+        return json.loads(row["event_json"])
+
+    def delete_calendar_event(self, event_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM calendar_events WHERE event_id=?", (event_id,)
+            )
 
     @staticmethod
     def _approval_row(row: sqlite3.Row) -> dict[str, Any]:

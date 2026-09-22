@@ -1,9 +1,10 @@
-"""阶段3应用服务。Stage 3 application service."""
+"""阶段4应用服务。Stage 4 application service."""
 
 from __future__ import annotations
 
 import os
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
@@ -15,7 +16,15 @@ from app.graph import build_graph
 from app.mock_data import MOCK_MEMORIES, initial_state
 from app.mock_model import MockModel
 from app.persistence import SQLiteRepository
-from app.providers import MailProvider, MailProviderError, MockMailProvider, QQMailProvider
+from app.providers import (
+    CalendarProvider,
+    CalendarProviderError,
+    MailProvider,
+    MailProviderError,
+    MockCalendarProvider,
+    MockMailProvider,
+    QQMailProvider,
+)
 from app.schemas import ApprovalDecision
 from app.security_credentials import CredentialCipher
 
@@ -42,6 +51,7 @@ class MailWorkflowService:
         credential_key_path: str | Path | None = None,
         qq_provider_factory: QQProviderFactory = QQMailProvider,
         model: MockModel | None = None,
+        calendar_provider: CalendarProvider | None = None,
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -53,6 +63,9 @@ class MailWorkflowService:
         self.model = model or MockModel()
         self._explicit_provider = provider is not None
         self.provider = provider or self._provider_from_saved_account() or MockMailProvider()
+        self.calendar_provider = calendar_provider or MockCalendarProvider(
+            self.repository.list_calendar_events()
+        )
         self._seed_demo_memory()
 
         os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
@@ -317,6 +330,13 @@ class MailWorkflowService:
         self.repository.save_run(result, status)
         if interrupts:
             self.repository.save_pending_approval(thread_id, interrupts[0].value)
+        suggestion = result.get("calendar_suggestion") or {}
+        if suggestion.get("event"):
+            self.repository.save_calendar_approval(
+                action=suggestion["action"],
+                event=suggestion["event"],
+                source_thread_id=thread_id,
+            )
         return result
 
     def resume(
@@ -342,6 +362,87 @@ class MailWorkflowService:
             raise
         self.repository.complete_approval(thread_id, validated)
         self.repository.save_run(result, "completed")
+        return result
+
+    def list_calendar_events(self) -> list[dict[str, Any]]:
+        """只读日历查询可直接执行，不需要 HITL。"""
+
+        return self.calendar_provider.list_events(None, None)
+
+    def find_calendar_free_slots(
+        self, start: str, end: str, duration_minutes: int
+    ) -> list[dict[str, str]]:
+        """查询指定区间的空闲时段；只读操作不需要人工审批。"""
+
+        start_at = datetime.fromisoformat(start)
+        end_at = datetime.fromisoformat(end)
+        if end_at <= start_at:
+            raise ValueError("结束时间必须晚于开始时间")
+        if not 15 <= duration_minutes <= 480:
+            raise ValueError("时长必须在 15 到 480 分钟之间")
+        return self.calendar_provider.find_free_slots(start, end, duration_minutes)
+
+    def list_calendar_approvals(self) -> list[dict[str, Any]]:
+        return self.repository.list_calendar_approvals()
+
+    def propose_calendar_action(
+        self,
+        *,
+        action: str,
+        event_id: str | None,
+        event: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """所有日历写操作只创建待审批任务，不在这里直接执行。"""
+
+        if action in {"update", "delete"}:
+            current = self.repository.get_calendar_event(event_id or "")
+            if action == "delete":
+                event = current
+        return self.repository.save_calendar_approval(
+            action=action,
+            event=event or {},
+            event_id=event_id,
+        )
+
+    def decide_calendar_action(
+        self,
+        task_id: str,
+        *,
+        decision: str,
+        event: dict[str, Any] | None,
+        feedback: str | None,
+    ) -> dict[str, Any]:
+        task = self.repository.get_calendar_approval(task_id)
+        if task["status"] != "pending":
+            raise ValueError("日程审批已经处理")
+        final_event = event or task["event"]
+        result: dict[str, Any] = {
+            "executed": False,
+            "status": "rejected",
+            "action": task["action"],
+        }
+        if decision == "approve":
+            if task["action"] == "create":
+                saved = self.calendar_provider.create_event(final_event)
+                self.repository.save_calendar_event(saved)
+                result = {"executed": True, "status": "created", "event": saved}
+            elif task["action"] == "update":
+                saved = self.calendar_provider.update_event(task["event_id"], final_event)
+                self.repository.save_calendar_event(saved)
+                result = {"executed": True, "status": "updated", "event": saved}
+            elif task["action"] == "delete":
+                deleted = self.calendar_provider.delete_event(task["event_id"])
+                self.repository.delete_calendar_event(task["event_id"])
+                result = {"executed": True, "status": "deleted", **deleted}
+        self.repository.complete_calendar_approval(
+            task_id,
+            {
+                "decision": decision,
+                "event": final_event,
+                "feedback": feedback,
+                "result": result,
+            },
+        )
         return result
 
     def close(self) -> None:

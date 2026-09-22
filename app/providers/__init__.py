@@ -2,12 +2,20 @@
 
 from app.providers.imap_smtp import ImapSmtpMailProvider, QQMailProvider, parse_message
 from app.providers.mail import MailProvider, MailProviderError, MockMailProvider
+from app.providers.calendar import (
+    CalendarProvider,
+    CalendarProviderError,
+    MockCalendarProvider,
+)
 
 __all__ = [
     "ImapSmtpMailProvider",
     "MailProvider",
     "MailProviderError",
     "MockMailProvider",
+    "CalendarProvider",
+    "CalendarProviderError",
+    "MockCalendarProvider",
     "QQMailProvider",
     "parse_message",
 ]

@@ -1,0 +1,226 @@
+"""阶段4日程建议和 HITL 日历测试。Stage 4 calendar and HITL tests."""
+
+from datetime import datetime
+
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from app.mock_data import initial_state
+from app.nodes import suggest_calendar
+from app.providers import MockCalendarProvider, MockMailProvider
+from app.service import MailWorkflowService
+
+
+def _event() -> dict:
+    return {
+        "title": "项目周会",
+        "start_at": "2026-09-25T15:00:00+08:00",
+        "end_at": "2026-09-25T16:00:00+08:00",
+        "timezone": "Asia/Shanghai",
+        "attendees": ["teacher@example.com"],
+        "description": "讨论项目进度",
+    }
+
+
+def test_calendar_node_extracts_explicit_chinese_datetime():
+    state = initial_state(
+        {
+            "message_id": "calendar-mail",
+            "from": "teacher@example.com",
+            "subject": "项目会议",
+            "body": "请参加2026年9月25日下午3点的项目会议，预计2小时。",
+        },
+        thread_id="calendar-node",
+    )
+
+    result = suggest_calendar(state)
+    event = result["calendar_suggestion"]["event"]
+
+    assert result["trace_events"][0]["detected"] is True
+    assert event["start_at"] == "2026-09-25T15:00:00+08:00"
+    assert event["end_at"] == "2026-09-25T17:00:00+08:00"
+    assert event["attendees"] == ["teacher@example.com"]
+
+
+def test_calendar_node_requires_explicit_date_and_time():
+    state = initial_state(
+        {
+            "message_id": "calendar-no-time",
+            "from": "teacher@example.com",
+            "subject": "找时间开会",
+            "body": "我们之后找时间讨论项目。",
+        },
+        thread_id="calendar-no-time",
+    )
+
+    result = suggest_calendar(state)
+
+    assert result["calendar_suggestion"] == {}
+    assert result["trace_events"][0]["detected"] is False
+
+
+def test_mock_calendar_provider_crud_and_free_slots():
+    provider = MockCalendarProvider()
+    created = provider.create_event(_event())
+    updated = provider.update_event(created["event_id"], {**_event(), "title": "新周会"})
+    slots = provider.find_free_slots(
+        "2026-09-25T14:00:00+08:00",
+        "2026-09-25T18:00:00+08:00",
+        60,
+    )
+
+    assert updated["title"] == "新周会"
+    assert len(provider.list_events(None, None)) == 1
+    assert slots == [
+        {
+            "start_at": "2026-09-25T14:00:00+08:00",
+            "end_at": "2026-09-25T15:00:00+08:00",
+        },
+        {
+            "start_at": "2026-09-25T16:00:00+08:00",
+            "end_at": "2026-09-25T17:00:00+08:00",
+        },
+    ]
+    assert provider.delete_event(created["event_id"])["deleted"] is True
+
+
+def test_calendar_write_requires_approval_and_persists_event(tmp_path):
+    db_path = tmp_path / "calendar.sqlite3"
+    with TestClient(create_app(db_path)) as client:
+        proposal = client.post(
+            "/api/calendar/proposals",
+            json={"action": "create", "event": _event()},
+        )
+        before = client.get("/api/calendar/events")
+        pending = client.get("/api/calendar/approvals")
+
+        assert proposal.status_code == 201
+        assert before.json() == []
+        assert len(pending.json()) == 1
+
+        task_id = proposal.json()["task_id"]
+        approved = client.post(
+            f"/api/calendar/approvals/{task_id}/decision",
+            json={"decision": "approve", "event": _event()},
+        )
+        after = client.get("/api/calendar/events")
+
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "created"
+    assert len(after.json()) == 1
+    assert after.json()[0]["title"] == "项目周会"
+    with TestClient(create_app(db_path)) as restarted:
+        assert restarted.get("/api/calendar/events").json()[0]["title"] == "项目周会"
+
+
+def test_calendar_free_slots_api_is_read_only(tmp_path):
+    with TestClient(create_app(tmp_path / "calendar.sqlite3")) as client:
+        response = client.get(
+            "/api/calendar/free-slots",
+            params={
+                "start": "2026-09-25T14:00:00+08:00",
+                "end": "2026-09-25T18:00:00+08:00",
+                "duration_minutes": 60,
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()[0]["start_at"] == "2026-09-25T14:00:00+08:00"
+
+
+def test_calendar_update_requires_approval(tmp_path):
+    with TestClient(create_app(tmp_path / "calendar.sqlite3")) as client:
+        create_task = client.post(
+            "/api/calendar/proposals",
+            json={"action": "create", "event": _event()},
+        ).json()
+        client.post(
+            f"/api/calendar/approvals/{create_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+        event = client.get("/api/calendar/events").json()[0]
+        changed = {**_event(), "title": "项目复盘会"}
+
+        update_task = client.post(
+            "/api/calendar/proposals",
+            json={
+                "action": "update",
+                "event_id": event["event_id"],
+                "event": changed,
+            },
+        ).json()
+        assert client.get("/api/calendar/events").json()[0]["title"] == "项目周会"
+
+        client.post(
+            f"/api/calendar/approvals/{update_task['task_id']}/decision",
+            json={"decision": "approve", "event": changed},
+        )
+        updated = client.get("/api/calendar/events").json()[0]
+
+    assert updated["title"] == "项目复盘会"
+
+
+def test_calendar_delete_also_requires_approval(tmp_path):
+    with TestClient(create_app(tmp_path / "calendar.sqlite3")) as client:
+        create_task = client.post(
+            "/api/calendar/proposals",
+            json={"action": "create", "event": _event()},
+        ).json()
+        client.post(
+            f"/api/calendar/approvals/{create_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+        event = client.get("/api/calendar/events").json()[0]
+
+        delete_task = client.post(
+            "/api/calendar/proposals",
+            json={"action": "delete", "event_id": event["event_id"]},
+        ).json()
+        assert len(client.get("/api/calendar/events").json()) == 1
+
+        deleted = client.post(
+            f"/api/calendar/approvals/{delete_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+
+    assert deleted.status_code == 200
+    assert deleted.json()["status"] == "deleted"
+
+
+def test_calendar_event_validation_rejects_reverse_time(tmp_path):
+    invalid = {**_event(), "end_at": "2026-09-25T14:00:00+08:00"}
+    with TestClient(create_app(tmp_path / "calendar.sqlite3")) as client:
+        response = client.post(
+            "/api/calendar/proposals",
+            json={"action": "create", "event": invalid},
+        )
+
+    assert response.status_code == 422
+    assert datetime.fromisoformat(invalid["end_at"]) < datetime.fromisoformat(
+        invalid["start_at"]
+    )
+
+
+def test_email_calendar_suggestion_becomes_pending_calendar_approval(tmp_path):
+    class CalendarMailProvider(MockMailProvider):
+        def get_message(self, external_id: str) -> dict:
+            if external_id == "calendar-mail":
+                return {
+                    "message_id": external_id,
+                    "account_id": self.account_id,
+                    "from": "teacher@example.com",
+                    "subject": "项目会议邀请",
+                    "body": "请参加2026年9月25日下午3点的项目会议，预计1小时。",
+                }
+            return super().get_message(external_id)
+
+    with MailWorkflowService(
+        tmp_path / "calendar.sqlite3", provider=CalendarMailProvider()
+    ) as service:
+        result = service.start("calendar-mail", thread_id="calendar-from-email")
+        pending = service.list_calendar_approvals()
+
+    assert result["calendar_suggestion"]["event"]["start_at"].endswith("15:00:00+08:00")
+    assert len(pending) == 1
+    assert pending[0]["source_thread_id"] == "calendar-from-email"
+    assert pending[0]["action"] == "create"

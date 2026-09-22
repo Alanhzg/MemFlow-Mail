@@ -1,8 +1,9 @@
 """FastAPI 请求结构。Request schemas for the FastAPI layer."""
 
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 from app.schemas import ApprovalDecision
 
@@ -55,3 +56,50 @@ class MemoryUpdateRequest(BaseModel):
     content: str | None = Field(default=None, min_length=1, max_length=2000)
     status: Literal["active", "candidate", "inactive", "archived"] | None = None
     importance: float | None = Field(default=None, ge=0, le=1)
+
+
+class CalendarEventInput(BaseModel):
+    """创建或修改日程时使用的结构化事件。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    start_at: datetime
+    end_at: datetime
+    timezone: str = "Asia/Shanghai"
+    attendees: list[str] = Field(default_factory=list, max_length=50)
+    description: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def end_must_follow_start(self) -> "CalendarEventInput":
+        if self.end_at <= self.start_at:
+            raise ValueError("日程结束时间必须晚于开始时间")
+        return self
+
+
+class CalendarProposalRequest(BaseModel):
+    """把日历创建、修改或删除操作提交到 HITL。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["create", "update", "delete"]
+    event_id: str | None = None
+    event: CalendarEventInput | None = None
+
+    @model_validator(mode="after")
+    def require_fields_for_action(self) -> "CalendarProposalRequest":
+        if self.action in {"update", "delete"} and not self.event_id:
+            raise ValueError("修改或删除日程时必须提供 event_id")
+        if self.action in {"create", "update"} and self.event is None:
+            raise ValueError("创建或修改日程时必须提供 event")
+        return self
+
+
+class CalendarDecisionRequest(BaseModel):
+    """批准日程操作时允许用户最后修改事件内容。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approve", "reject"]
+    event: CalendarEventInput | None = None
+    feedback: str | None = Field(default=None, max_length=1000)

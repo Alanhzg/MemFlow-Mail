@@ -12,7 +12,7 @@ from app.routing import route_after_triage
     [
         ("ignore", "IGNORE", "low", "update_memory"),
         ("notify", "NOTIFY", "low", "update_memory"),
-        ("draft", "DRAFT", "medium", "retrieve_memory"),
+        ("draft", "DRAFT", "medium", "suggest_calendar"),
         ("escalate", "ESCALATE", "high", "review_action"),
     ],
 )

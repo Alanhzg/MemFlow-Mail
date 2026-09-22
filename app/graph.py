@@ -14,6 +14,7 @@ from app.nodes import (
     make_update_memory,
     parse_email,
     review_action,
+    suggest_calendar,
 )
 from app.providers.mail import MailProvider
 from app.routing import route_after_triage
@@ -39,6 +40,7 @@ def build_graph(
     builder.add_node("parse_email", parse_email)
     builder.add_node("triage_email", make_triage_email(model))
     builder.add_node("retrieve_memory", make_retrieve_memory(memory_reader))
+    builder.add_node("suggest_calendar", suggest_calendar)
     builder.add_node("draft_reply", make_draft_reply(model))
     builder.add_node("review_action", review_action)
     builder.add_node("execute_mock_action", make_execute_mock_action(provider))
@@ -51,11 +53,12 @@ def build_graph(
         "triage_email",
         route_after_triage,
         {
-            "retrieve_memory": "retrieve_memory",
+            "suggest_calendar": "suggest_calendar",
             "review_action": "review_action",
             "update_memory": "update_memory",
         },
     )
+    builder.add_edge("suggest_calendar", "retrieve_memory")
     builder.add_edge("retrieve_memory", "draft_reply")
     builder.add_edge("draft_reply", "review_action")
     builder.add_edge("review_action", "execute_mock_action")

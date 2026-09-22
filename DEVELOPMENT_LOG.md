@@ -236,3 +236,30 @@
 ### 验证
 
 - `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
+
+## 2026-09-22 09:20:21 +08:00
+
+### 阶段4A日程建议与安全审批
+
+- 从阶段3稳定提交 `11be1a2` 创建独立分支
+  `feature/stage4-calendar-product`，阶段3版本可随时回退。
+- 新增统一 `CalendarProvider` 协议和可重复的 `MockCalendarProvider`，
+  覆盖日程查询、空闲时段查询、创建、修改和删除。
+- LangGraph 新增日程建议节点，可从含明确日期和时间的中英文邮件中提取标题、
+  开始时间、结束时间和时区；没有明确时间时不会猜测创建。
+- 新增独立的日程 HITL 任务和 SQLite 日程持久化；创建、修改、删除均只提交
+  申请，批准后才调用 Provider，拒绝时不改变日历。
+- 新增日程事件、空闲时段、待审批任务、操作申请和审批决定 REST API。
+- React 增加“日程”工作台，可修改邮件建议、手动提交创建申请、查看日程，
+  并对修改或删除操作进行二次审批。
+- Windows 增加 `tzdata` 依赖，确保 `Asia/Shanghai` 时区解析可重复。
+- 当前阶段使用本地 MockCalendar，不连接真实飞书、钉钉、企业微信、
+  Google 或 Outlook 日历，也未扩展多邮箱和登录注册。
+
+### 验证
+
+- `uv run pytest --basetemp data/pytest-20260922-stage4-final -p no:cacheprovider`：
+  58 项测试全部通过（6.60 秒），仅有 1 条 Starlette 上游弃用警告。
+- `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
+- 覆盖邮件时间提取、无时间不猜测、Provider CRUD、空闲时段、所有写操作
+  必须审批、审批拒绝、重启恢复和邮件建议转审批任务。

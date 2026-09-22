@@ -13,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api_schemas import (
     ApprovalRequest,
+    CalendarDecisionRequest,
+    CalendarProposalRequest,
     MemoryCreateRequest,
     MemoryUpdateRequest,
     QQAccountBindRequest,
@@ -20,7 +22,7 @@ from app.api_schemas import (
 )
 from app.deepseek_model import DeepSeekModel, ModelProviderError
 from app.mock_model import MockModel
-from app.providers import MailProviderError
+from app.providers import CalendarProviderError, MailProviderError
 from app.service import MailWorkflowService
 from app.settings import Settings
 
@@ -74,8 +76,8 @@ def create_app(
 
     application = FastAPI(
         title="MemFlow Mail API",
-        version="0.5.0",
-        description="阶段3本地邮件智能体 API；支持分层、可解释、可管理的长期记忆。",
+        version="0.6.0",
+        description="阶段4本地邮件智能体 API；支持日程建议、HITL 日历操作和产品前端。",
         lifespan=lifespan,
     )
     application.add_middleware(
@@ -92,7 +94,7 @@ def create_app(
         service = _service(request)
         return {
             "status": "ok",
-            "stage": "3",
+            "stage": "4",
             "provider": str(account["provider"]),
             "model": getattr(service.model, "provider_name", "mock"),
         }
@@ -222,6 +224,62 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return Response(status_code=204)
+
+    @application.get("/api/calendar/events", tags=["calendar"])
+    def list_calendar_events(request: Request) -> list[dict[str, Any]]:
+        return _service(request).list_calendar_events()
+
+    @application.get("/api/calendar/free-slots", tags=["calendar"])
+    def find_calendar_free_slots(
+        start: str, end: str, duration_minutes: int, request: Request
+    ) -> list[dict[str, str]]:
+        try:
+            return _service(request).find_calendar_free_slots(
+                start, end, duration_minutes
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/api/calendar/approvals", tags=["calendar"])
+    def list_calendar_approvals(request: Request) -> list[dict[str, Any]]:
+        return _service(request).list_calendar_approvals()
+
+    @application.post(
+        "/api/calendar/proposals", status_code=201, tags=["calendar"]
+    )
+    def propose_calendar_action(
+        payload: CalendarProposalRequest, request: Request
+    ) -> dict[str, Any]:
+        try:
+            return _service(request).propose_calendar_action(
+                action=payload.action,
+                event_id=payload.event_id,
+                event=payload.event.model_dump(mode="json") if payload.event else None,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post(
+        "/api/calendar/approvals/{task_id}/decision", tags=["calendar"]
+    )
+    def decide_calendar_action(
+        task_id: str,
+        payload: CalendarDecisionRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        try:
+            return _service(request).decide_calendar_action(
+                task_id,
+                decision=payload.decision,
+                event=payload.event.model_dump(mode="json") if payload.event else None,
+                feedback=payload.feedback,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except CalendarProviderError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     frontend_dist = Path(__file__).parents[1] / "frontend" / "dist"
     if frontend_dist.is_dir():
