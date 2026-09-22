@@ -51,7 +51,20 @@ function calendarTimeRange(event: CalendarEvent) {
   return `${formatTime(event.start_at)}–${end}`;
 }
 
-function CalendarMonthView({ events }: { events: CalendarEvent[] }) {
+function approvalConflicts(
+  task: CalendarApproval,
+  approvals: CalendarApproval[],
+  events: CalendarEvent[],
+) {
+  if (task.action === "delete") return [];
+  const approvedConflicts = eventConflicts(task.event, events, task.event_id);
+  const pendingConflicts = approvals
+    .filter((other) => other.task_id !== task.task_id && other.action !== "delete")
+    .filter((other) => eventsOverlap(task.event, other.event));
+  return [...approvedConflicts, ...pendingConflicts.map((item) => item.event)];
+}
+
+function CalendarMonthView({ events, approvals }: { events: CalendarEvent[]; approvals: CalendarApproval[] }) {
   const now = new Date();
   const [monthCursor, setMonthCursor] = useState(
     () => new Date(now.getFullYear(), now.getMonth(), 1),
@@ -74,8 +87,15 @@ function CalendarMonthView({ events }: { events: CalendarEvent[] }) {
     grouped[key] = [...(grouped[key] ?? []), event];
     return grouped;
   }, {});
+  const approvalsByDate = approvals.reduce<Record<string, CalendarApproval[]>>((grouped, task) => {
+    const key = calendarDateKey(task.event.start_at);
+    grouped[key] = [...(grouped[key] ?? []), task];
+    return grouped;
+  }, {});
   const selectedEvents = eventsByDate[selectedDate] ?? [];
+  const selectedApprovals = approvalsByDate[selectedDate] ?? [];
   const today = calendarDateKey(now);
+  const actionNames = { create: "待创建", update: "待修改", delete: "待删除" };
 
   function moveMonth(offset: number) {
     const next = new Date(year, month + offset, 1);
@@ -92,13 +112,14 @@ function CalendarMonthView({ events }: { events: CalendarEvent[] }) {
 
   return <article className="panel calendar-month-panel">
     <div className="calendar-toolbar">
-      <div><h2>{year} 年 {month + 1} 月</h2><p>点击任意日期，查看当天的具体安排。</p></div>
+      <div><h2>{year} 年 {month + 1} 月</h2><p>蓝色为已批准日程，橙色为待审批建议，红色表示时间冲突。</p></div>
       <div className="calendar-navigation">
         <button className="secondary" onClick={() => moveMonth(-1)}>上个月</button>
         <button className="secondary" onClick={returnToday}>今天</button>
         <button className="secondary" onClick={() => moveMonth(1)}>下个月</button>
       </div>
     </div>
+    <div className="calendar-legend"><span><i className="approved" />已批准</span><span><i className="pending" />待审批</span><span><i className="conflict" />待审批冲突</span></div>
     <div className="calendar-weekdays" aria-hidden="true">
       {["一", "二", "三", "四", "五", "六", "日"].map((weekday) => <span key={weekday}>周{weekday}</span>)}
     </div>
@@ -107,38 +128,34 @@ function CalendarMonthView({ events }: { events: CalendarEvent[] }) {
         if (day === null) return <div className="calendar-day calendar-day-empty" key={`empty-${index}`} />;
         const key = dayKey(day);
         const dayEvents = eventsByDate[key] ?? [];
-        const hasConflict = dayEvents.some((event) =>
-          eventConflicts(event, events, event.event_id).length > 0
-        );
+        const dayApprovals = approvalsByDate[key] ?? [];
+        const approvedConflict = dayEvents.some((event) => eventConflicts(event, events, event.event_id).length > 0);
+        const pendingConflict = dayApprovals.some((task) => approvalConflicts(task, approvals, events).length > 0);
         return <button
-          className={`calendar-day ${key === selectedDate ? "calendar-day-selected" : ""} ${key === today ? "calendar-day-today" : ""} ${hasConflict ? "calendar-day-conflict" : ""}`}
+          className={`calendar-day ${key === selectedDate ? "calendar-day-selected" : ""} ${key === today ? "calendar-day-today" : ""} ${approvedConflict ? "calendar-day-conflict" : ""} ${pendingConflict ? "calendar-day-pending-conflict" : ""}`}
           key={key}
           onClick={() => setSelectedDate(key)}
-          aria-label={`${key}，${dayEvents.length} 项日程`}
+          aria-label={`${key}，${dayEvents.length} 项已批准，${dayApprovals.length} 项待审批${approvedConflict || pendingConflict ? "，存在冲突" : ""}`}
         >
           <span className="calendar-day-number">{day}</span>
           <span className="calendar-day-markers">
-            {dayEvents.slice(0, 2).map((event) => <span className="calendar-day-event-label" key={event.event_id ?? `${event.title}-${event.start_at}`}>{event.title}</span>)}
-            {dayEvents.length > 2 && <span className="calendar-day-more">还有 {dayEvents.length - 2} 项</span>}
+            {dayEvents.slice(0, 1).map((event) => <span className="calendar-day-event-label" key={event.event_id ?? `${event.title}-${event.start_at}`}>{event.title}</span>)}
+            {dayApprovals.slice(0, 1).map((task) => <span className={`calendar-day-event-label calendar-day-pending-label ${approvalConflicts(task, approvals, events).length > 0 ? "calendar-day-pending-label-conflict" : ""}`} key={task.task_id}>{actionNames[task.action]}：{task.event.title}</span>)}
+            {dayEvents.length + dayApprovals.length > 2 && <span className="calendar-day-more">还有 {dayEvents.length + dayApprovals.length - 2} 项</span>}
           </span>
         </button>;
       })}
     </div>
     <div className="calendar-selected-day">
-      <div className="section-heading"><div><h3>{selectedDate} 的安排</h3><p>{selectedEvents.length > 0 ? `共 ${selectedEvents.length} 项` : "当天没有安排"}</p></div></div>
-      {selectedEvents.length > 0 && <div className="calendar-selected-events">
-        {selectedEvents.map((event) => {
-          const conflicts = eventConflicts(event, events, event.event_id);
-          return <div className={conflicts.length > 0 ? "calendar-selected-event-conflict" : ""} key={event.event_id ?? event.start_at}>
-            <span className="calendar-event-time">{calendarTimeRange(event)}</span>
-            <div><strong>{event.title}{conflicts.length > 0 && <Badge tone="danger">时间冲突</Badge>}</strong><p>{event.description || "暂无备注"}</p>{conflicts.length > 0 && <small>与“{conflicts.map((item) => item.title).join("、")}”时间重叠</small>}</div>
-          </div>;
-        })}
-      </div>}
+      <div className="section-heading"><div><h3>{selectedDate} 的安排</h3><p>{selectedEvents.length} 项已批准 · {selectedApprovals.length} 项待审批</p></div></div>
+      {selectedEvents.length === 0 && selectedApprovals.length === 0 && <div className="empty compact-empty">当天没有安排或建议</div>}
+      <div className="calendar-selected-events">
+        {selectedEvents.map((event) => { const conflicts = eventConflicts(event, events, event.event_id); return <div className={conflicts.length > 0 ? "calendar-selected-event-conflict" : ""} key={event.event_id ?? event.start_at}><span className="calendar-event-time">{calendarTimeRange(event)}</span><div><strong>{event.title}<Badge tone={conflicts.length > 0 ? "danger" : "success"}>{conflicts.length > 0 ? "已批准 · 有冲突" : "已批准"}</Badge></strong><p>{event.description || "暂无备注"}</p>{conflicts.length > 0 && <small>与“{conflicts.map((item) => item.title).join("、")}”时间重叠</small>}</div></div>; })}
+        {selectedApprovals.map((task) => { const conflicts = approvalConflicts(task, approvals, events); return <div className={conflicts.length > 0 ? "calendar-selected-event-conflict" : "calendar-selected-event-pending"} key={task.task_id}><span className="calendar-event-time">{calendarTimeRange(task.event)}</span><div><strong>{task.event.title}<Badge tone={conflicts.length > 0 ? "danger" : "warning"}>{conflicts.length > 0 ? "待审批 · 有冲突" : actionNames[task.action]}</Badge></strong><p>{task.event.description || "暂无备注"}</p>{conflicts.length > 0 && <small>与“{conflicts.map((item) => item.title).join("、")}”时间重叠，请先修改时间。</small>}</div></div>; })}
+      </div>
     </div>
   </article>;
 }
-
 export default function CalendarPanel({
   approvals,
   events,
@@ -167,13 +184,13 @@ export default function CalendarPanel({
     return edits[task.task_id] ?? task.event;
   }
 
-  const approvalHasConflict = approvals.some((task) =>
-    task.action !== "delete"
-    && eventConflicts(editedEvent(task), events, task.event_id).length > 0
+  const displayedApprovals = approvals.map((task) => ({ ...task, event: editedEvent(task) }));
+  const approvalHasConflict = displayedApprovals.some((task) =>
+    approvalConflicts(task, displayedApprovals, events).length > 0
   );
 
   return <section className="stack">
-    <CalendarMonthView events={events} />
+    <CalendarMonthView events={events} approvals={displayedApprovals} />
     {approvalHasConflict && <div className="alert calendar-conflict-warning">待审批日程与现有安排时间重叠。请先修改开始或结束时间；后端也会阻止冲突日程写入。</div>}
     {approvals.length > 0 && <article className="panel"><div className="section-heading"><div><h2>待审批的日程操作</h2><p>邮件建议和手动操作都不会直接写入日历，请逐条确认。</p></div><Badge tone="warning">{approvals.length} 项</Badge></div><div className="calendar-approval-list">{approvals.map((task) => { const event = editedEvent(task); const editable = task.action !== "delete"; return <div className="calendar-approval" key={task.task_id}><div className="calendar-approval-title"><Badge tone="warning">{actionNames[task.action]}</Badge>{task.source_thread_id && <span>来自邮件处理</span>}</div>{editable ? <><label>标题<input value={event.title} onChange={(change) => setEdits({ ...edits, [task.task_id]: { ...event, title: change.target.value } })} /></label><div className="calendar-time-grid"><label>开始时间<input type="datetime-local" value={toLocalDateTime(event.start_at)} onChange={(change) => setEdits({ ...edits, [task.task_id]: { ...event, start_at: new Date(change.target.value).toISOString() } })} /></label><label>结束时间<input type="datetime-local" value={toLocalDateTime(event.end_at)} onChange={(change) => setEdits({ ...edits, [task.task_id]: { ...event, end_at: new Date(change.target.value).toISOString() } })} /></label></div></> : <div className="calendar-delete-preview"><strong>{event.title}</strong><span>{new Date(event.start_at).toLocaleString("zh-CN", { hour12: false })}</span></div>}<div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task.task_id, "reject")}>拒绝</button><button className="primary" disabled={busy || !event.title.trim()} onClick={() => void onDecide(task.task_id, "approve", editable ? event : undefined)}>批准{actionNames[task.action]}</button></div></div>; })}</div></article>}
     <article className="panel"><div className="section-heading"><div><h2>新建日程申请</h2><p>提交后先进入上方审批区，批准后才会真正创建。</p></div><Badge tone="info">MockCalendar</Badge></div><label>日程标题<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="例如：项目周会" /></label><div className="calendar-time-grid"><label>开始时间<input type="datetime-local" value={startAt} onChange={(event) => setStartAt(event.target.value)} /></label><label>结束时间<input type="datetime-local" value={endAt} onChange={(event) => setEndAt(event.target.value)} /></label></div><label>备注（可选）<textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label><div className="actions"><button className="primary" disabled={busy || !title.trim() || !startAt || !endAt} onClick={async () => { await onPropose("create", { title: title.trim(), start_at: new Date(startAt).toISOString(), end_at: new Date(endAt).toISOString(), timezone: "Asia/Shanghai", attendees: [], description }); setTitle(""); setDescription(""); }}>提交创建申请</button></div></article>

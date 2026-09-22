@@ -8,7 +8,7 @@ const pageGuides: Record<Page, { purpose: string; steps: string[]; note: string 
   },
   inbox: {
     purpose: "查看已经同步到本机的邮件，并选择一封交给智能体处理。",
-    steps: ["找到要处理的邮件", "点击“查看并处理”", "确认正文后启动处理"],
+    steps: ["按主题或发件人搜索", "需要时点击“加载更多”", "选择邮件并确认正文后启动处理"],
     note: "这里只是选择邮件，不会自动回复或发送。",
   },
   detail: {
@@ -23,7 +23,7 @@ const pageGuides: Record<Page, { purpose: string; steps: string[]; note: string 
   },
   calendar: {
     purpose: "用月历查看每天的会议和安排，并处理邮件识别出的日程建议。",
-    steps: ["点击月历中的日期查看当天安排", "检查待审批建议的标题和时间", "批准后才会写入日历"],
+    steps: ["在月历中同时查看已批准与待审批项目", "点击红色冲突日期检查重叠时间", "确认无冲突后再批准写入日历"],
     note: "查询日程可以直接执行；创建、修改和删除始终需要你明确批准。",
   },
   memories: {
@@ -33,7 +33,7 @@ const pageGuides: Record<Page, { purpose: string; steps: string[]; note: string 
   },
   trace: {
     purpose: "查看一次处理经过了哪些节点，以及最终分类、风险和执行结果。",
-    steps: ["选择一次运行记录", "查看节点顺序", "需要排查时展开完整结构化状态"],
+    steps: ["按邮件主题选择运行", "查看路由原因、记忆和最终结果", "需要排查时展开完整结构化状态"],
     note: "这里展示程序状态和结果，不展示模型的隐藏思维过程。",
   },
 };

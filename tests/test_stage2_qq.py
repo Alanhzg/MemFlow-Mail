@@ -88,7 +88,7 @@ def test_repository_deduplicates_same_external_message(tmp_path):
 
     assert repository.upsert_mail_messages([message]) == 1
     assert repository.upsert_mail_messages([message]) == 0
-    assert len(repository.list_mail_messages("qq-test")) == 1
+    assert len(repository.list_mail_messages("qq-test")["items"]) == 1
 
 
 class FakeQQProvider:
@@ -188,6 +188,21 @@ def test_single_qq_account_sync_hitl_and_threaded_send(tmp_path):
     assert stored is not None
     assert stored["encrypted_authorization_code"] != "client-code-123"
 
+
+def test_connection_check_does_not_change_last_sync_time(tmp_path):
+    with MailWorkflowService(
+        tmp_path / "connection-test.sqlite3",
+        credential_key_path=tmp_path / "credential.key",
+        qq_provider_factory=FakeQQProvider,
+    ) as service:
+        service.bind_qq_account("student@qq.com", "client-code-123")
+        account = service.repository.get_mail_account()
+
+        result = service.test_mail_connection()
+
+        assert result["ok"] is True
+        assert account is not None
+        assert service.repository.get_sync_state(account["account_id"]) is None
 
 def test_failed_connection_does_not_save_credentials(tmp_path):
     with MailWorkflowService(

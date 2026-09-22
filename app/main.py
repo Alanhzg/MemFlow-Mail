@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -140,8 +140,15 @@ def create_app(
             raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
     @application.get("/api/messages", tags=["mail"])
-    def list_messages(request: Request) -> list[dict[str, Any]]:
-        return _service(request).list_messages()
+    def list_messages(
+        request: Request,
+        query: str = "",
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> dict[str, Any]:
+        return _service(request).list_messages(
+            query=query, offset=offset, limit=limit
+        )
 
     @application.post("/api/runs", status_code=201, tags=["workflow"])
     def start_run(payload: StartRunRequest, request: Request) -> dict[str, Any]:

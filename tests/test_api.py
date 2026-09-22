@@ -25,7 +25,9 @@ def test_health_and_mock_messages(tmp_path):
         "model": "mock",
     }
     assert messages.status_code == 200
-    assert len(messages.json()) == 4
+    assert messages.json()["total"] == 4
+    assert len(messages.json()["items"]) == 4
+    assert messages.json()["has_more"] is False
 
 
 def test_start_draft_run_creates_pending_approval(tmp_path):
@@ -248,3 +250,25 @@ def test_approval_cannot_be_decided_twice_via_api(tmp_path):
 
     assert first.status_code == 200
     assert repeated.status_code == 409
+
+def test_messages_support_search_and_pagination(tmp_path):
+    with _client(tmp_path) as client:
+        first_page = client.get("/api/messages", params={"limit": 2})
+        second_page = client.get(
+            "/api/messages", params={"offset": 2, "limit": 2}
+        )
+        by_subject = client.get(
+            "/api/messages", params={"query": "项目进度", "limit": 10}
+        )
+        by_sender = client.get(
+            "/api/messages", params={"query": "teacher@example.com", "limit": 10}
+        )
+
+    assert first_page.status_code == 200
+    assert len(first_page.json()["items"]) == 2
+    assert first_page.json()["total"] == 4
+    assert first_page.json()["has_more"] is True
+    assert len(second_page.json()["items"]) == 2
+    assert second_page.json()["has_more"] is False
+    assert [item["message_id"] for item in by_subject.json()["items"]] == ["mock-001"]
+    assert [item["message_id"] for item in by_sender.json()["items"]] == ["mock-001"]

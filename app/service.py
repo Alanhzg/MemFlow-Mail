@@ -182,18 +182,11 @@ class MailWorkflowService:
         self._rebuild_graph()
 
     def test_mail_connection(self) -> dict[str, Any]:
-        account = self.repository.get_mail_account()
-        if account is None:
+        """验证当前 Provider，但不把测试时间误记为邮件同步时间。"""
+
+        if self.repository.get_mail_account() is None:
             raise ValueError("尚未绑定 QQ 邮箱")
-        try:
-            result = self.provider.test_connection()
-            self.repository.save_sync_result(account["account_id"], status="success")
-            return result
-        except MailProviderError as exc:
-            self.repository.save_sync_result(
-                account["account_id"], status="error", error=redact_sensitive(str(exc))
-            )
-            raise
+        return self.provider.test_connection()
 
     def sync_messages(self) -> dict[str, Any]:
         account = self.repository.get_mail_account()
@@ -226,11 +219,36 @@ class MailWorkflowService:
             )
             raise
 
-    def list_messages(self) -> list[dict[str, Any]]:
+    def list_messages(
+        self, *, query: str = "", offset: int = 0, limit: int = 20
+    ) -> dict[str, Any]:
         account = self.repository.get_mail_account()
         if account is not None and not self._explicit_provider:
-            return self.repository.list_mail_messages(account["account_id"])
-        return self.provider.fetch_messages()["messages"]
+            return self.repository.list_mail_messages(
+                account["account_id"], query=query, offset=offset, limit=limit
+            )
+
+        messages = self.provider.fetch_messages()["messages"]
+        normalized_query = query.strip().lower()
+        if normalized_query:
+            messages = [
+                message
+                for message in messages
+                if normalized_query
+                in " ".join(
+                    str(message.get(field, "")).lower()
+                    for field in ("subject", "from", "from_name")
+                )
+            ]
+        total = len(messages)
+        items = messages[offset : offset + limit]
+        return {
+            "items": items,
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "has_more": offset + len(items) < total,
+        }
 
     def list_memories(self) -> list[dict[str, Any]]:
         """读取当前邮箱可见的账户级和全局记忆。"""

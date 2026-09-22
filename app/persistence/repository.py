@@ -385,17 +385,51 @@ class SQLiteRepository:
                     )
         return inserted
 
-    def list_mail_messages(self, account_id: str) -> list[dict[str, Any]]:
+    def list_mail_messages(
+        self,
+        account_id: str,
+        *,
+        query: str = "",
+        offset: int = 0,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """分页检索邮件主题和发件人，避免一次读取并返回整个邮箱。"""
+
+        where = "account_id=?"
+        parameters: list[Any] = [account_id]
+        normalized_query = query.strip().lower()
+        if normalized_query:
+            where += """
+                AND (
+                    LOWER(COALESCE(json_extract(message_json, '$.subject'), '')) LIKE ?
+                    OR LOWER(COALESCE(json_extract(message_json, '$.from'), '')) LIKE ?
+                    OR LOWER(COALESCE(json_extract(message_json, '$.from_name'), '')) LIKE ?
+                )
+            """
+            pattern = f"%{normalized_query}%"
+            parameters.extend([pattern, pattern, pattern])
+
         with self._connect() as connection:
+            total = connection.execute(
+                f"SELECT COUNT(*) FROM mail_messages WHERE {where}", parameters
+            ).fetchone()[0]
             rows = connection.execute(
-                """
+                f"""
                 SELECT message_json FROM mail_messages
-                WHERE account_id=?
+                WHERE {where}
                 ORDER BY COALESCE(received_at, created_at) DESC
+                LIMIT ? OFFSET ?
                 """,
-                (account_id,),
+                [*parameters, limit, offset],
             ).fetchall()
-        return [json.loads(row["message_json"]) for row in rows]
+        items = [json.loads(row["message_json"]) for row in rows]
+        return {
+            "items": items,
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "has_more": offset + len(items) < total,
+        }
 
     def get_mail_message(self, external_id: str) -> dict[str, Any]:
         with self._connect() as connection:

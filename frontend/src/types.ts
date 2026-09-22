@@ -34,6 +34,13 @@ export interface MailMessage {
   received_at?: string | null;
   attachments?: Array<{ filename: string; content_type: string; size: number }>;
 }
+export interface MessagePage {
+  items: MailMessage[];
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+}
 
 export interface TraceEvent {
   node: string;

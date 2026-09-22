@@ -4,8 +4,8 @@ import type {
   ApprovalTask,
   CalendarApproval,
   CalendarEvent,
-  MailMessage,
   MailAccountStatus,
+  MessagePage,
   MemoryRecord,
   SyncResult,
 } from "./types";
@@ -55,7 +55,14 @@ export const api = {
     }),
   syncQQ: () =>
     request<SyncResult>("/api/mail/sync", { method: "POST" }),
-  messages: () => request<MailMessage[]>("/api/messages"),
+  messages: (query = "", offset = 0, limit = 12) => {
+    const parameters = new URLSearchParams({
+      query,
+      offset: String(offset),
+      limit: String(limit),
+    });
+    return request<MessagePage>(`/api/messages?${parameters.toString()}`);
+  },
   runs: () => request<AgentRun[]>("/api/runs"),
   approvals: () => request<ApprovalTask[]>("/api/approvals"),
   memories: () => request<MemoryRecord[]>("/api/memories"),

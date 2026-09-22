@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import PageGuide from "./components/PageGuide";
-import AccountPanel from "./pages/AccountPanel";
+import AccountPanel, { type ConnectionFeedback } from "./pages/AccountPanel";
 import ApprovalList from "./pages/ApprovalList";
 import CalendarPanel from "./pages/CalendarPanel";
 import InboxPanel from "./pages/InboxPanel";
@@ -15,6 +15,7 @@ import type {
   CalendarEvent,
   MailAccountStatus,
   MailMessage,
+  MessagePage,
   MemoryRecord,
   Page,
 } from "./types";
@@ -31,7 +32,11 @@ const navigation: Array<{ id: Page; label: string; hint: string }> = [
 
 export default function App() {
   const [page, setPage] = useState<Page>("inbox");
-  const [messages, setMessages] = useState<MailMessage[]>([]);
+  const [messagePage, setMessagePage] = useState<MessagePage>({ items: [], total: 0, offset: 0, limit: 12, has_more: false });
+  const messages: MailMessage[] = messagePage.items;
+  const [appliedMessageQuery, setAppliedMessageQuery] = useState("");
+  const appliedMessageQueryRef = useRef("");
+  const [messageLoading, setMessageLoading] = useState(false);
   const [account, setAccount] = useState<MailAccountStatus>({ connected: false, provider: "mock" });
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [approvals, setApprovals] = useState<ApprovalTask[]>([]);
@@ -45,6 +50,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [helpOpen, setHelpOpen] = useState(true);
+  const [connectionFeedback, setConnectionFeedback] = useState<ConnectionFeedback | null>(null);
 
   const refresh = useCallback(async (showFeedback = false) => {
     if (showFeedback) {
@@ -54,7 +60,7 @@ export default function App() {
     try {
       const [nextAccount, nextMessages, nextRuns, nextApprovals, nextMemories, nextCalendarApprovals, nextCalendarEvents] = await Promise.all([
         api.account(),
-        api.messages(),
+        api.messages(appliedMessageQueryRef.current, 0, 12),
         api.runs(),
         api.approvals(),
         api.memories(),
@@ -62,16 +68,16 @@ export default function App() {
         api.calendarEvents(),
       ]);
       setAccount(nextAccount);
-      setMessages(nextMessages);
+      setMessagePage(nextMessages);
       setRuns(nextRuns);
       setApprovals(nextApprovals);
       setMemories(nextMemories);
       setCalendarApprovals(nextCalendarApprovals);
       setCalendarEvents(nextCalendarEvents);
       setSelectedEmailId((current) =>
-        nextMessages.some((message) => message.message_id === current)
+        nextMessages.items.some((message) => message.message_id === current)
           ? current
-          : nextMessages[0]?.message_id || "",
+          : nextMessages.items[0]?.message_id || "",
       );
       setSelectedRunId((current) =>
         nextRuns.some((run) => run.thread_id === current)
@@ -144,6 +150,7 @@ export default function App() {
 
   async function bindQQ(emailAddress: string, authorizationCode: string) {
     setBusy(true);
+    setConnectionFeedback(null);
     try {
       await api.bindQQ(emailAddress, authorizationCode);
       await refresh();
@@ -181,6 +188,51 @@ export default function App() {
     }
   }
 
+  async function loadMoreMessages() {
+    if (!messagePage.has_more) return;
+    setMessageLoading(true);
+    try {
+      const next = await api.messages(appliedMessageQuery, messages.length, messagePage.limit);
+      setMessagePage({ ...next, items: [...messages, ...next.items], offset: 0 });
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "加载更多邮件失败");
+    } finally {
+      setMessageLoading(false);
+    }
+  }
+
+  async function searchMessages(query: string) {
+    const normalizedQuery = query.trim();
+    setMessageLoading(true);
+    try {
+      const next = await api.messages(normalizedQuery, 0, messagePage.limit);
+      appliedMessageQueryRef.current = normalizedQuery;
+      setAppliedMessageQuery(normalizedQuery);
+      setMessagePage(next);
+      setSelectedEmailId(next.items[0]?.message_id ?? "");
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "搜索邮件失败");
+    } finally {
+      setMessageLoading(false);
+    }
+  }
+
+  async function testQQ() {
+    setBusy(true);
+    setConnectionFeedback({ state: "testing", message: "正在验证 IMAP/SMTP 连接，不会发送邮件…" });
+    try {
+      const result = await api.testQQ();
+      setConnectionFeedback({ state: "success", message: `连接测试成功：${result.provider.toUpperCase()} 收信与发信服务均可用。` });
+      setError("");
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "连接测试失败";
+      setConnectionFeedback({ state: "error", message: `连接测试失败：${message}` });
+    } finally {
+      setBusy(false);
+    }
+  }
   async function runAction(
     action: () => Promise<unknown>,
     success: string,
@@ -226,8 +278,8 @@ export default function App() {
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {helpOpen && <PageGuide page={page} />}
 
-        {page === "account" && <AccountPanel account={account} busy={busy} onBind={bindQQ} onSync={syncQQ} onUnbind={unbindQQ} />}
-        {page === "inbox" && <InboxPanel connected={account.connected} messages={messages} onSelect={(messageId) => { setSelectedEmailId(messageId); setPage("detail"); }} />}
+        {page === "account" && <AccountPanel account={account} busy={busy} connectionFeedback={connectionFeedback} onBind={bindQQ} onTest={testQQ} onSync={syncQQ} onUnbind={unbindQQ} />}
+        {page === "inbox" && <InboxPanel connected={account.connected} messages={messages} total={messagePage.total} hasMore={messagePage.has_more} appliedQuery={appliedMessageQuery} loading={messageLoading} onSearch={searchMessages} onLoadMore={loadMoreMessages} onSelect={(messageId) => { setSelectedEmailId(messageId); setPage("detail"); }} />}
         {page === "detail" && <MailDetailPanel connected={account.connected} messages={messages} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} busy={busy} onSelect={setSelectedEmailId} onStart={startRun} />}
         {page === "approvals" && <ApprovalList tasks={approvals} busy={busy} onDecide={decide} />}
 

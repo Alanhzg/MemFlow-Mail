@@ -1,10 +1,9 @@
-# MemFlow Mail（阶段4A：日程建议与安全审批）
+# MemFlow Mail（第一版：可信邮件与日程工作台）
 
-MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。本分支在单 QQ 邮箱、
-FastAPI + React、HITL 审批、可选 DeepSeek 草稿和阶段3四层记忆的基础上，
-完成阶段4的第一条可运行纵切：从邮件识别明确的日程时间，生成日程建议，
-并通过独立人工审批后交给统一 CalendarProvider 执行。当前默认使用可重复的
-本地 MockCalendar，不连接真实第三方日历。
+MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。当前第一版提供单 QQ 邮箱、
+FastAPI + React、HITL 审批、可选 DeepSeek 草稿、四层记忆和安全日程建议，
+并补齐分页搜索、中文状态、可解释执行轨迹、连接测试反馈和日历冲突提示。
+日程默认由可重复的本地 MockCalendar 执行，不连接真实第三方日历。
 
 ## 技术栈
 
@@ -49,6 +48,7 @@ MailWorkflowService
 - 绑定一个 QQ/foxmail 邮箱并执行无发送连接测试；
 - 按 IMAP UID 增量获取未读邮件；
 - 按账户、UID 和 Message-ID 去重；
+- 收件箱由后端分页返回，支持主题、发件人姓名和邮箱地址搜索及“加载更多”；
 - 解析中文主题、纯文本/HTML 正文、线程头和附件元数据；
 - 启动 LangGraph 邮件处理；
 - 输出 `IGNORE / NOTIFY / DRAFT / ESCALATE`；
@@ -67,9 +67,11 @@ MailWorkflowService
 - 日程审批前可修改标题和时间，批准后才由 CalendarProvider 执行；
 - 本地日程在 SQLite 中持久化，服务重启后仍可恢复；
 - 直接查询已有日程和空闲时段，不要求审批；
-- 使用月历查看日程，有安排的日期显示标记，点击日期可查看当天详情；
+- 月历同时标记已批准日程和待审批建议，并在具体日期提示待审批时间冲突；
 - 日程详情显示开始和结束时间；重叠日程会标红并在批准写入前被后端阻止；
-- 查看结构化执行轨迹；
+- 使用中文标签查看分类、风险、审批原因和状态；
+- 执行轨迹展示邮件主题、运行时间、路由原因、使用的记忆、关键节点与最终执行结果；
+- 邮箱连接页可执行无发送连接测试，并明确显示成功或失败反馈；
 - FastAPI 自动生成 OpenAPI 文档；
 - React 开发模式支持热更新；
 - React 生产构建可由 FastAPI 同源托管。
@@ -251,7 +253,7 @@ http://127.0.0.1:8000
 | DELETE | `/api/mail/account` | 解绑并删除凭据 |
 | POST | `/api/mail/account/test` | 无发送连接测试 |
 | POST | `/api/mail/sync` | 增量同步未读邮件 |
-| GET | `/api/messages` | 本地收件箱 |
+| GET | `/api/messages?query=&offset=&limit=` | 按主题或发件人搜索并分页读取收件箱 |
 | POST | `/api/runs` | 启动邮件处理 |
 | GET | `/api/runs` | 查看运行记录 |
 | GET | `/api/runs/{thread_id}` | 查看单次运行 |
@@ -279,7 +281,7 @@ npm.cmd run build
 
 ## 阶段边界
 
-当前实现范围是阶段4A的本地日程纵切，不包含：
+当前第一版本地 MVP 不包含：
 
 - 网易、Gmail、Outlook 或多邮箱统一收件箱；
 - 附件内容下载和解析（只保存名称、类型和大小）；
@@ -287,10 +289,10 @@ npm.cmd run build
 - 使用 DeepSeek 自动判断或降低高风险邮件等级；
 - PostgreSQL、向量数据库、Celery、Kafka 或 Docker；
 - 飞书、钉钉、企业微信、Google 或 Outlook 等真实日历接入；
-- 登录注册、多邮箱统一账户体系和阶段4完整产品页面；
+- 登录注册、多邮箱统一账户体系和跨设备同步；
 - 正式评估集、线上监控和生产部署。
 
-阶段4A仍刻意使用 SQLite + FTS5，不引入向量数据库。MockCalendar 通过统一
+当前版本仍刻意使用 SQLite + FTS5，不引入向量数据库。MockCalendar 通过统一
 `CalendarProvider` 接口隔离，后续接入真实日历时可以替换 Provider，而无需
 绕过现有 HITL 安全边界。当前版本仍适合单用户、单 QQ 邮箱的本地 MVP。
 
