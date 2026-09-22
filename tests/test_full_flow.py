@@ -52,3 +52,28 @@ def test_ignore_flow_finishes_without_draft_or_approval():
         "triage_email",
         "update_memory",
     ]
+
+
+def test_verification_code_flow_finishes_without_draft_or_approval():
+    graph = build_graph()
+    email = {
+        "message_id": "verification-code",
+        "account_id": "mock-account",
+        "from": "security@example.com",
+        "subject": "您的安全代码：796534",
+        "body": "这是您的登录验证码，请勿回复或向他人分享。",
+    }
+
+    final = graph.invoke(
+        initial_state(email, thread_id="verification-code-flow"),
+        config={"configurable": {"thread_id": "verification-code-flow"}},
+    )
+
+    assert final["classification"] == "NOTIFY"
+    assert "draft" not in final
+    assert "__interrupt__" not in final
+    assert [event["node"] for event in final["trace_events"]] == [
+        "parse_email",
+        "triage_email",
+        "update_memory",
+    ]

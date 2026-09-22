@@ -42,6 +42,30 @@ def test_english_financial_email_is_escalated():
     assert result.risk_level == "high"
 
 
+def test_chinese_verification_code_is_notify_without_reply():
+    result = MockModel().classify(
+        {
+            "subject": "您的 EA 安全代码：796534",
+            "body": "这是您的登录验证码，请勿与他人分享，并检查账号安全设置。",
+        }
+    )
+
+    assert result.classification == "NOTIFY"
+    assert result.risk_level == "low"
+
+
+def test_english_one_time_password_is_notify_before_password_risk_rule():
+    result = MockModel().classify(
+        {
+            "subject": "Your one-time password is 482913",
+            "body": "Use this OTP to verify your account. Do not reply.",
+        }
+    )
+
+    assert result.classification == "NOTIFY"
+    assert result.risk_level == "low"
+
+
 def test_mock_draft_has_no_internal_preference_annotation():
     result = MockModel().draft(
         {"from_name": "王老师", "subject": "进度", "body": "请回复"},

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.schemas import DraftResult, TriageResult
@@ -13,6 +14,33 @@ class MockModel:
     def classify(self, email: dict[str, Any]) -> TriageResult:
         # 固定关键词优先级保证每次运行得到相同结果。
         text = f"{email.get('subject', '')} {email.get('body', '')}".lower()
+
+        # 验证码和一次性口令只需要用户查看，不应生成回复或进入发送审批。
+        verification_words = (
+            "验证码",
+            "安全代码",
+            "登录代码",
+            "校验码",
+            "动态口令",
+            "一次性密码",
+            "verification code",
+            "security code",
+            "login code",
+            "authentication code",
+            "one-time code",
+            "one time code",
+            "one-time password",
+            "one time password",
+            "passcode",
+            "otp",
+        )
+        has_short_code = re.search(r"(?<!\d)\d{4,8}(?!\d)", text) is not None
+        if has_short_code and any(word in text for word in verification_words):
+            return TriageResult(
+                classification="NOTIFY",
+                risk_level="low",
+                reason="邮件包含验证码或一次性安全代码，仅需查看，无须回复",
+            )
 
         # 高风险关键词最先判断，避免被普通通知规则提前命中。
         high_risk_words = (

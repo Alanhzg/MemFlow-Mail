@@ -52,6 +52,7 @@ MailWorkflowService
 - 解析中文主题、纯文本/HTML 正文、线程头和附件元数据；
 - 启动 LangGraph 邮件处理；
 - 输出 `IGNORE / NOTIFY / DRAFT / ESCALATE`；
+- 验证码、安全代码和一次性密码按 `NOTIFY` 处理，不生成草稿或发送审批；
 - 编辑、批准或拒绝回复草稿；
 - 从 SQLite 检查点恢复 HITL；
 - 用户修改或反馈形成候选记忆；
