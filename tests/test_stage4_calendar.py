@@ -160,6 +160,53 @@ def test_calendar_update_requires_approval(tmp_path):
     assert updated["title"] == "项目复盘会"
 
 
+def test_overlapping_calendar_event_is_blocked_but_adjacent_event_is_allowed(tmp_path):
+    with TestClient(create_app(tmp_path / "calendar.sqlite3")) as client:
+        first_task = client.post(
+            "/api/calendar/proposals",
+            json={"action": "create", "event": _event()},
+        ).json()
+        client.post(
+            f"/api/calendar/approvals/{first_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+
+        overlapping = {
+            **_event(),
+            "title": "重叠会议",
+            "start_at": "2026-09-25T15:30:00+08:00",
+            "end_at": "2026-09-25T16:30:00+08:00",
+        }
+        conflict_task = client.post(
+            "/api/calendar/proposals",
+            json={"action": "create", "event": overlapping},
+        ).json()
+        conflict = client.post(
+            f"/api/calendar/approvals/{conflict_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+
+        adjacent = {
+            **_event(),
+            "title": "后续会议",
+            "start_at": "2026-09-25T16:00:00+08:00",
+            "end_at": "2026-09-25T17:00:00+08:00",
+        }
+        adjacent_task = client.post(
+            "/api/calendar/proposals",
+            json={"action": "create", "event": adjacent},
+        ).json()
+        allowed = client.post(
+            f"/api/calendar/approvals/{adjacent_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+
+    assert conflict.status_code == 409
+    assert "项目周会" in conflict.json()["detail"]
+    assert allowed.status_code == 200
+    assert allowed.json()["status"] == "created"
+
+
 def test_calendar_delete_also_requires_approval(tmp_path):
     with TestClient(create_app(tmp_path / "calendar.sqlite3")) as client:
         create_task = client.post(

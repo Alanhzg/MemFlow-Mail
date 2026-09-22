@@ -385,6 +385,27 @@ class MailWorkflowService:
     def list_calendar_approvals(self) -> list[dict[str, Any]]:
         return self.repository.list_calendar_approvals()
 
+    def find_calendar_conflicts(
+        self,
+        event: dict[str, Any],
+        *,
+        exclude_event_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """返回与候选时间严格重叠的日程；首尾相接不算冲突。"""
+
+        start_at = datetime.fromisoformat(event["start_at"])
+        end_at = datetime.fromisoformat(event["end_at"])
+        candidates = self.calendar_provider.list_events(
+            event["start_at"], event["end_at"]
+        )
+        return [
+            item
+            for item in candidates
+            if item.get("event_id") != exclude_event_id
+            and start_at < datetime.fromisoformat(item["end_at"])
+            and end_at > datetime.fromisoformat(item["start_at"])
+        ]
+
     def propose_calendar_action(
         self,
         *,
@@ -422,6 +443,14 @@ class MailWorkflowService:
             "action": task["action"],
         }
         if decision == "approve":
+            if task["action"] in {"create", "update"}:
+                conflicts = self.find_calendar_conflicts(
+                    final_event,
+                    exclude_event_id=task["event_id"],
+                )
+                if conflicts:
+                    titles = "、".join(item["title"] for item in conflicts)
+                    raise ValueError(f"日程时间冲突，请先调整时间：{titles}")
             if task["action"] == "create":
                 saved = self.calendar_provider.create_event(final_event)
                 self.repository.save_calendar_event(saved)
