@@ -7,6 +7,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.mock_model import MockModel
 from app.nodes import (
+    apply_memory_rules,
     make_draft_reply,
     make_execute_mock_action,
     make_retrieve_memory,
@@ -17,7 +18,7 @@ from app.nodes import (
     suggest_calendar,
 )
 from app.providers.mail import MailProvider
-from app.routing import route_after_triage
+from app.routing import route_after_memory_rules, route_after_triage
 from app.state import MailAgentState
 
 
@@ -36,10 +37,11 @@ def build_graph(
     model = model or MockModel()
     builder = StateGraph(MailAgentState)
 
-    # 注册基线要求的七个最小节点。
+    # 注册邮件处理、记忆规则和人工审批节点。
     builder.add_node("parse_email", parse_email)
     builder.add_node("triage_email", make_triage_email(model))
     builder.add_node("retrieve_memory", make_retrieve_memory(memory_reader))
+    builder.add_node("apply_memory_rules", apply_memory_rules)
     builder.add_node("suggest_calendar", suggest_calendar)
     builder.add_node("draft_reply", make_draft_reply(model))
     builder.add_node("review_action", review_action)
@@ -53,13 +55,20 @@ def build_graph(
         "triage_email",
         route_after_triage,
         {
-            "suggest_calendar": "suggest_calendar",
-            "review_action": "review_action",
+            "retrieve_memory": "retrieve_memory",
             "update_memory": "update_memory",
         },
     )
-    builder.add_edge("suggest_calendar", "retrieve_memory")
-    builder.add_edge("retrieve_memory", "draft_reply")
+    builder.add_edge("retrieve_memory", "apply_memory_rules")
+    builder.add_conditional_edges(
+        "apply_memory_rules",
+        route_after_memory_rules,
+        {
+            "suggest_calendar": "suggest_calendar",
+            "review_action": "review_action",
+        },
+    )
+    builder.add_edge("suggest_calendar", "draft_reply")
     builder.add_edge("draft_reply", "review_action")
     builder.add_edge("review_action", "execute_mock_action")
     builder.add_edge("execute_mock_action", "update_memory")

@@ -77,6 +77,43 @@ def make_retrieve_memory(
     return retrieve_memory
 
 
+def apply_memory_rules(state: MailAgentState) -> dict[str, Any]:
+    """消费受支持的程序规则；规则只允许提高风险，不能绕过模型安全底线。"""
+
+    text = f"{state['email'].get('subject', '')} {state['email'].get('body', '')}".lower()
+    sensitive_words = (
+        "payment", "invoice", "contract", "bank account", "account number",
+        "wire transfer", "transfer funds", "付款", "收款", "合同", "账号", "转账",
+    )
+    applied = []
+    for memory in state.get("retrieved_memories", []):
+        rule_code = memory.get("structured_value", {}).get("rule_code")
+        if (
+            rule_code == "SENSITIVE_ACTION_REQUIRES_REVIEW"
+            and any(word in text for word in sensitive_words)
+        ):
+            applied.append(
+                {
+                    "memory_id": memory["memory_id"],
+                    "rule_code": rule_code,
+                    "content": memory["content"],
+                }
+            )
+
+    update: dict[str, Any] = {
+        "applied_rules": applied,
+        "trace_events": _event(
+            "apply_memory_rules",
+            rule_codes=[item["rule_code"] for item in applied],
+            elevated=bool(applied and state.get("classification") != "ESCALATE"),
+        ),
+    }
+    if applied:
+        update["classification"] = "ESCALATE"
+        update["risk_level"] = "high"
+    return update
+
+
 def suggest_calendar(state: MailAgentState) -> dict[str, Any]:
     """从包含明确日期和时间的邮件中生成待审批日程建议。"""
 
@@ -197,7 +234,12 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
         "action": action,
         "risk_level": state["risk_level"],
         "reason_codes": (
-            ["SEND_EXTERNAL_MESSAGE"] if action == "send_email" else ["HIGH_RISK_CONTENT"]
+            (["SEND_EXTERNAL_MESSAGE"] if action == "send_email" else ["HIGH_RISK_CONTENT"])
+            + [
+                item["rule_code"]
+                for item in state.get("applied_rules", [])
+                if item["rule_code"] != "HIGH_RISK_CONTENT"
+            ]
         ),
         "payload": {
             "to": state["email"]["from"],
@@ -221,6 +263,10 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
                 "score": item.get("score", 1.0),
                 "source_type": item.get("source_type", "fixture"),
                 "source_id": item.get("source_id"),
+                "status": item.get("status", "active"),
+                "evidence_group": item.get("evidence_group", "relevant"),
+                "match_reason": item.get("match_reason"),
+                "contact_match": item.get("contact_match", False),
             }
             for item in state.get("retrieved_memories", [])
         ],

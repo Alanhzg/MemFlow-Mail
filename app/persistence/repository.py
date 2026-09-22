@@ -17,6 +17,43 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _topic_terms(text: str) -> set[str]:
+    """提取用于明显主题重叠判断的英文词和中文双字词。"""
+
+    normalized = text.lower()
+    terms = {
+        item
+        for item in re.findall(r"[a-z0-9@.]+", normalized)
+        if len(item) >= 3
+    }
+    ignored = {"邮件", "回复", "处理", "确认", "用户", "系统", "收到", "来自", "需要"}
+    for chunk in re.findall(r"[一-鿿]+", normalized):
+        terms.update(
+            chunk[index : index + 2]
+            for index in range(len(chunk) - 1)
+            if chunk[index : index + 2] not in ignored
+        )
+    return terms
+
+
+def _infer_rule_code(memory_type: str, content: str) -> str | None:
+    """把当前支持的自然语言安全规则映射为稳定规则码。"""
+
+    if memory_type != "procedural":
+        return None
+    normalized = content.lower()
+    sensitive = (
+        "付款", "收款", "合同", "账号", "转账",
+        "payment", "invoice", "contract", "bank account", "transfer",
+    )
+    review = ("人工", "确认", "禁止", "审批", "review", "confirm", "never")
+    if any(word in normalized for word in sensitive) and any(
+        word in normalized for word in review
+    ):
+        return "SENSITIVE_ACTION_REQUIRES_REVIEW"
+    return None
+
+
 class SQLiteRepository:
     """保存运行、审批和候选记忆，不保存任何凭据。"""
 
@@ -704,7 +741,7 @@ class SQLiteRepository:
         return self.get_memory(memory_id)
 
     def _upsert_session_memory(self, state: dict[str, Any], run_status: str) -> None:
-        """把当前线程摘要保存为短生命周期会话记忆。"""
+        """保存运行审计摘要；session 记录不会参与记忆检索或决策。"""
 
         thread_id = state["thread_id"]
         source_id = f"run:{thread_id}"
@@ -878,7 +915,12 @@ class SQLiteRepository:
         query_text: str,
         limit: int = 8,
     ) -> list[dict[str, Any]]:
-        """使用范围过滤、FTS/文本匹配、联系人和记忆类型综合排序。"""
+        """返回强相关偏好/案例和单独分组的 active 程序规则。
+
+        合成样本中同联系人或明显主题匹配得分约为 1.50，无关 active
+        记忆约为 1.05～1.10，因此相关记忆使用 1.25 作为最低阈值。
+        candidate 和 session 都不参与正式决策。
+        """
 
         with self._connect() as connection:
             rows = connection.execute(
@@ -887,57 +929,82 @@ class SQLiteRepository:
                 WHERE user_id=?
                   AND (account_id=? OR account_id IS NULL)
                   AND memory_type IN ('semantic', 'episodic', 'procedural')
-                  AND status IN ('active', 'candidate')
+                  AND status='active'
                   AND (valid_to IS NULL OR valid_to > ?)
                 """,
                 (user_id, account_id, _now()),
             ).fetchall()
-            fts_ids: set[str] = set()
-            terms = [
-                item for item in re.findall(r"[\w@.]+", query_text.lower()) if len(item) > 1
-            ][:8]
-            if terms:
-                expression = " OR ".join(f'"{item.replace(chr(34), "")}"' for item in terms)
-                try:
-                    fts_ids = {
-                        row["memory_id"]
-                        for row in connection.execute(
-                            "SELECT memory_id FROM memories_fts WHERE memories_fts MATCH ?",
-                            (expression,),
-                        ).fetchall()
-                    }
-                except sqlite3.OperationalError:
-                    fts_ids = set()
 
-        normalized_contact = (contact or "").lower()
-        normalized_query = query_text.lower()
-        scored: list[dict[str, Any]] = []
+        normalized_contact = (contact or "").strip().lower()
+        query_terms = _topic_terms(query_text)
+        relevant: list[dict[str, Any]] = []
+        background_rules: list[dict[str, Any]] = []
         now = datetime.now(timezone.utc)
         for row in rows:
             item = self._memory_row(row)
             structured = item["structured_value"]
-            item_contact = str(structured.get("contact") or "").lower()
+            item_contact = str(structured.get("contact") or "").strip().lower()
+            contact_match = bool(
+                normalized_contact
+                and item_contact
+                and item_contact == normalized_contact
+            )
+            memory_text = (
+                f"{item['content']} {structured.get('subject', '')} "
+                f"{structured.get('contact_name', '')}"
+            )
+            shared_terms = query_terms & _topic_terms(memory_text)
+            topic_match = len(shared_terms) >= 2 or any(
+                len(term) >= 4 for term in shared_terms
+            )
+
             score = float(item["confidence"]) * 0.4 + float(item["importance"]) * 0.25
             score += {"procedural": 0.18, "semantic": 0.15, "episodic": 0.08}.get(
                 item["memory_type"], 0
             )
             score += 0.1 if item["account_id"] == account_id else 0.04
-            if normalized_contact and item_contact == normalized_contact:
+            if contact_match:
                 score += 0.45
-            if item["memory_id"] in fts_ids or (
-                normalized_query and normalized_query in item["content"].lower()
-            ):
-                score += 0.18
-            if item["status"] == "candidate":
-                score -= 0.12
-            # 越新的历史案例权重越高，180 天后仍保留少量时间分。
+            if topic_match:
+                # 明显主题重叠可独立于联系人达到相关性阈值。
+                score += 0.35
             updated_at = datetime.fromisoformat(item["updated_at"])
             age_days = max(0.0, (now - updated_at).total_seconds() / 86400)
             score += max(0.02, 0.12 * (1 - min(age_days, 180) / 180))
             item["score"] = round(score, 4)
-            scored.append(item)
-        scored.sort(key=lambda item: (item["score"], item["updated_at"]), reverse=True)
-        return scored[:limit]
+            item["contact_match"] = contact_match
+            item["topic_match"] = topic_match
+
+            if item["memory_type"] == "procedural":
+                item["evidence_group"] = "background_rule"
+                item["match_reason"] = "background_rule"
+                background_rules.append(item)
+                continue
+
+            if item_contact:
+                if not (contact_match or topic_match) or score < 1.25:
+                    continue
+                item["match_reason"] = (
+                    "same_contact" if contact_match else "related_topic"
+                )
+            elif item["memory_type"] == "semantic":
+                item["match_reason"] = (
+                    "related_topic" if topic_match else "general_preference"
+                )
+            elif topic_match and score >= 1.25:
+                item["match_reason"] = "related_topic"
+            else:
+                continue
+            item["evidence_group"] = "relevant"
+            relevant.append(item)
+
+        relevant.sort(
+            key=lambda item: (item["score"], item["updated_at"]), reverse=True
+        )
+        background_rules.sort(
+            key=lambda item: (item["importance"], item["updated_at"]), reverse=True
+        )
+        return relevant[:limit] + background_rules[:4]
 
     def create_explicit_memory(
         self,
@@ -950,13 +1017,18 @@ class SQLiteRepository:
         """保存用户明确输入的偏好或规则，赋予最高初始置信度。"""
 
         source_id = f"user:{uuid5(NAMESPACE_URL, f'{user_id}:{account_id}:{memory_type}:{content}:{_now()}').hex}"
+        normalized_content = content.strip()
+        rule_code = _infer_rule_code(memory_type, normalized_content)
+        structured_value = {"scope": "global" if account_id is None else "account"}
+        if rule_code:
+            structured_value["rule_code"] = rule_code
         return self.upsert_memory(
             memory_id=f"mem-{uuid5(NAMESPACE_URL, source_id).hex[:12]}",
             user_id=user_id,
             account_id=account_id,
             memory_type=memory_type,
-            content=content.strip(),
-            structured_value={"scope": "global" if account_id is None else "account"},
+            content=normalized_content,
+            structured_value=structured_value,
             source_type="user_explicit",
             source_id=source_id,
             confidence=1.0,
@@ -977,21 +1049,31 @@ class SQLiteRepository:
         current = self.get_memory(memory_id)
         next_content = content.strip() if content is not None else current["content"]
         next_status = status or current["status"]
+        next_confidence = float(current["confidence"])
+        if current["status"] == "candidate" and next_status == "active":
+            # 用户明确确认候选偏好后，才让它达到正式召回的最低置信水平。
+            next_confidence = max(0.8, next_confidence)
         if not next_content:
             raise ValueError("记忆内容不能为空")
         if next_status not in {"active", "candidate", "inactive", "archived"}:
             raise ValueError("无效的记忆状态")
+        structured_value = dict(current["structured_value"])
+        if current["memory_type"] == "procedural":
+            structured_value.pop("rule_code", None)
+            rule_code = _infer_rule_code(current["memory_type"], next_content)
+            if rule_code:
+                structured_value["rule_code"] = rule_code
         return self.upsert_memory(
             memory_id=current["memory_id"],
             user_id=current["user_id"],
             account_id=current["account_id"],
             memory_type=current["memory_type"],
             content=next_content,
-            structured_value=current["structured_value"],
+            structured_value=structured_value,
             fingerprint=current["fingerprint"],
             source_type=current["source_type"],
             source_id=current["source_id"],
-            confidence=current["confidence"],
+            confidence=next_confidence,
             importance=importance if importance is not None else current["importance"],
             status=next_status,
             valid_from=current["valid_from"],

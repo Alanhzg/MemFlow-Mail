@@ -38,8 +38,15 @@ class DeepSeekModel(MockModel):
         """结合发件人、邮件内容和可见记忆生成可直接发送的正文。"""
 
         memory_text = "\n".join(
-            f"- {item.get('content', '')}" for item in memories if item.get("content")
-        ) or "- 暂无用户偏好"
+            f"- {item.get('content', '')}"
+            for item in memories
+            if item.get("content") and item.get("evidence_group") != "background_rule"
+        ) or "- 暂无强相关偏好"
+        rule_text = "\n".join(
+            f"- {item.get('content', '')}"
+            for item in memories
+            if item.get("content") and item.get("evidence_group") == "background_rule"
+        ) or "- 暂无额外背景规则"
         sender = email.get("from_name") or email.get("from") or "对方"
         prompt = (
             "请为下面这封邮件生成回复正文。根据发件人称呼、来信语气和内容调整措辞，"
@@ -48,7 +55,8 @@ class DeepSeekModel(MockModel):
             f"发件人：{sender}\n"
             f"主题：{email.get('subject', '')}\n"
             f"正文：\n{email.get('body', '')}\n\n"
-            f"用户偏好：\n{memory_text}"
+            f"强相关用户偏好：\n{memory_text}\n\n"
+            f"系统背景规则（不得降低安全等级）：\n{rule_text}"
         )
         # DeepSeek 偶尔会成功返回但正文为空；仅对这种情况自动重试一次。
         for _attempt in range(2):

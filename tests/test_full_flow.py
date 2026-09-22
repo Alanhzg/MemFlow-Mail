@@ -25,8 +25,9 @@ def test_complete_draft_flow_has_full_ordered_trace():
     assert [event["node"] for event in final["trace_events"]] == [
         "parse_email",
         "triage_email",
-        "suggest_calendar",
         "retrieve_memory",
+        "apply_memory_rules",
+        "suggest_calendar",
         "draft_reply",
         "review_action",
         "execute_mock_action",

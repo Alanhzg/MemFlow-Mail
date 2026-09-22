@@ -375,6 +375,8 @@ function ApprovalList({ tasks, busy, onDecide }: { tasks: ApprovalTask[]; busy: 
     const draft = drafts[task.thread_id] ?? displayOriginal;
     const isSend = task.request.action === "send_email";
     const evidence = task.request.memory_evidence ?? [];
+    const relevantEvidence = evidence.filter((item) => item.evidence_group !== "background_rule");
+    const backgroundRules = evidence.filter((item) => item.evidence_group === "background_rule");
     const originalEmail = task.request.original_email;
     return <article className="panel approval-card" key={task.task_id}>
       <div className="section-heading"><div><h2>{isSend ? "发送邮件审批" : "高风险人工处理"}</h2><p>{task.request.payload.subject}</p><small>{task.thread_id}</small></div><Badge tone={task.request.risk_level === "high" ? "danger" : "warning"}>{task.request.risk_level}</Badge></div>
@@ -387,7 +389,8 @@ function ApprovalList({ tasks, busy, onDecide }: { tasks: ApprovalTask[]; busy: 
       {task.request.draft_warning && <div className="inline-warning"><strong>草稿已安全回退</strong><span>{task.request.draft_warning}</span></div>}
       <div className="reason-row">{task.request.reason_codes.map((reason) => <Badge key={reason}>{reason}</Badge>)}</div>
       <label>{isSend ? "回复草稿" : "人工回复内容（可选）"}<textarea rows={7} value={draft} onChange={(event) => setDrafts({ ...drafts, [task.thread_id]: event.target.value })} placeholder={isSend ? "检查并修改模型生成的回复" : "系统不会为高风险邮件自动生成草稿。如需回复，请在这里亲自填写完整正文。"} /></label>
-      {evidence.length > 0 && <div className="memory-evidence"><strong>这份草稿参考了以下记忆</strong>{evidence.map((item) => <div key={item.memory_id}><div><Badge tone="info">{item.memory_type}</Badge><span>{item.content}</span></div><small>来源：{item.source_type} / {item.source_id}{item.score !== undefined ? " · 匹配分 " + item.score.toFixed(2) : ""}</small></div>)}</div>}
+      {relevantEvidence.length > 0 && <div className="memory-evidence"><strong>与本次邮件强相关的记忆</strong>{relevantEvidence.map((item) => <div key={item.memory_id}><div><Badge tone="info">{item.memory_type}</Badge><span>{item.content}</span></div><small>匹配：{item.match_reason === "same_contact" ? "同一联系人" : item.match_reason === "related_topic" ? "相关主题" : "通用偏好"} · 来源：{item.source_type} / {item.source_id}{item.score !== undefined ? " · 匹配分 " + item.score.toFixed(2) : ""}</small></div>)}</div>}
+      {backgroundRules.length > 0 && <div className="memory-evidence background-rules"><strong>系统背景规则</strong>{backgroundRules.map((item) => <div key={item.memory_id}><div><Badge tone="warning">{item.memory_type}</Badge><span>{item.content}</span></div><small>规则来源：{item.source_type} / {item.source_id}</small></div>)}</div>}
       <label>告诉系统这次应该学到什么（可选）<input value={feedback[task.thread_id] ?? ""} onChange={(event) => setFeedback({ ...feedback, [task.thread_id]: event.target.value })} placeholder="例如：给老师回复时先明确交付日期" /></label>
       <p className="action-hint">{isSend ? "请先检查收件人和正文。点击“批准并发送”后会发送真实邮件。" : "系统不会自动回复高风险邮件。填写正文后可由你明确发送，也可以只标记为已人工处理。"}</p>
       <div className="actions"><button className="secondary danger" disabled={busy} onClick={() => void onDecide(task, false, draft, feedback[task.thread_id] ?? "")}>{isSend ? "拒绝，不发送" : "暂不处理"}</button>{!isSend && <button className="secondary" disabled={busy} onClick={() => void onDecide(task, true, "", feedback[task.thread_id] ?? "")}>不发送，仅标记已处理</button>}<button className="primary" disabled={busy || (!isSend && !draft.trim())} onClick={() => void onDecide(task, true, draft, feedback[task.thread_id] ?? "")}>{isSend ? "批准并发送" : "发送我写的回复"}</button></div>
@@ -592,7 +595,7 @@ function MemoryPanel({
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState("");
   const typeNames: Record<string, string> = {
-    session: "会话记忆",
+    session: "运行审计",
     semantic: "回复偏好",
     episodic: "历史案例",
     procedural: "处理规则",
@@ -626,7 +629,7 @@ function MemoryPanel({
       <label>记忆内容<textarea rows={3} value={content} onChange={(event) => setContent(event.target.value)} placeholder={type === "semantic" ? "例如：回复朋友时自然一点，不要使用太正式的称呼。" : "例如：涉及合同、付款或账号变更时必须人工确认。"} /></label>
       <div className="actions"><button className="primary" disabled={busy || !content.trim()} onClick={async () => { await onCreate(type, content.trim(), scope); setContent(""); }}>保存这条记忆</button></div>
     </article>
-    <div className="memory-list-heading"><div><h2>系统现在记住的内容</h2><p>“待观察”是系统从少量反馈中学到的内容，你可以修改、停用或删除。</p></div></div>
+    <div className="memory-list-heading"><div><h2>系统现在记住的内容</h2><p>“待观察”不会参与草稿或风险判断；点击“确认并启用”后才会成为正式偏好。“运行审计”只记录流程状态，永不参与召回。</p></div></div>
     {memories.map((memory) => {
       const draft = edits[memory.memory_id] ?? memory.content;
       const active = memory.status === "active";
@@ -634,8 +637,9 @@ function MemoryPanel({
       return <article className="panel memory-card" key={memory.memory_id}>
         <div className="section-heading"><div className="reason-row"><Badge tone="info">{typeNames[memory.memory_type] ?? memory.memory_type}</Badge><Badge tone={memory.status === "candidate" ? "warning" : active ? "success" : "neutral"}>{statusNames[memory.status] ?? memory.status}</Badge><Badge>{memory.account_id === null ? "所有邮箱" : "当前邮箱"}</Badge></div><small>{sourceNames[memory.source_type] ?? memory.source_type}</small></div>
         {editing ? <label>修改记忆内容<textarea rows={3} value={draft} onChange={(event) => setEdits({ ...edits, [memory.memory_id]: event.target.value })} /></label> : <p className="memory-content">{memory.content}</p>}
+        {memory.status === "candidate" && <p className="action-hint">这条候选偏好尚未参与任何草稿或风险判断。</p>}
         <details className="memory-technical"><summary>查看这条记忆的详细信息</summary><div className="memory-meta"><span>置信度：{Math.round(memory.confidence * 100)}%</span><span>重要度：{Math.round(memory.importance * 100)}%</span><span>证据次数：{memory.evidence_count}</span><span>版本：{memory.version}</span></div></details>
-        <div className="actions">{editing ? <><button className="secondary" disabled={busy} onClick={() => { setEditingId(""); setEdits({ ...edits, [memory.memory_id]: memory.content }); }}>取消</button><button className="primary" disabled={busy || !draft.trim() || draft === memory.content} onClick={async () => { await onUpdate(memory.memory_id, { content: draft.trim() }); setEditingId(""); }}>保存修改</button></> : <><button className="secondary danger" disabled={busy} onClick={() => { if (window.confirm("确定删除这条记忆吗？删除后它不会再参与草稿生成。")) void onDelete(memory.memory_id); }}>删除</button><button className="secondary" disabled={busy} onClick={() => void onUpdate(memory.memory_id, { status: active ? "inactive" : "active" })}>{active ? "停用这条记忆" : "重新启用"}</button><button className="secondary" disabled={busy} onClick={() => { setEdits({ ...edits, [memory.memory_id]: memory.content }); setEditingId(memory.memory_id); }}>修改内容</button></>}</div>
+        <div className="actions">{editing ? <><button className="secondary" disabled={busy} onClick={() => { setEditingId(""); setEdits({ ...edits, [memory.memory_id]: memory.content }); }}>取消</button><button className="primary" disabled={busy || !draft.trim() || draft === memory.content} onClick={async () => { await onUpdate(memory.memory_id, { content: draft.trim() }); setEditingId(""); }}>保存修改</button></> : <><button className="secondary danger" disabled={busy} onClick={() => { if (window.confirm("确定删除这条记忆吗？删除后它不会再参与草稿生成。")) void onDelete(memory.memory_id); }}>删除</button><button className="secondary" disabled={busy} onClick={() => void onUpdate(memory.memory_id, { status: active ? "inactive" : "active" })}>{active ? "停用这条记忆" : memory.status === "candidate" ? "确认并启用" : "重新启用"}</button><button className="secondary" disabled={busy} onClick={() => { setEdits({ ...edits, [memory.memory_id]: memory.content }); setEditingId(memory.memory_id); }}>修改内容</button></>}</div>
       </article>;
     })}
   </section>;

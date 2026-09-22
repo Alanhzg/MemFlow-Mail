@@ -95,6 +95,10 @@ export interface ApprovalTask {
       score?: number;
       source_type: string;
       source_id: string;
+      status?: string;
+      evidence_group?: "relevant" | "background_rule";
+      match_reason?: "same_contact" | "related_topic" | "general_preference" | "background_rule";
+      contact_match?: boolean;
     }>;
   };
 }
