@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.deepseek_model import DeepSeekModel
 from app.main import create_app
 from app.mock_model import MockModel
+from app.providers import MockMailProvider
 
 
 def _client(tmp_path):
@@ -131,3 +132,119 @@ def test_empty_deepseek_draft_falls_back_and_still_reaches_approval(tmp_path):
     assert response.json()["state"]["draft"]
     assert response.json()["state"]["draft_metadata"]["provider"] == "mock"
     assert "本地安全模板" in approvals[0]["request"]["draft_warning"]
+
+
+def test_duplicate_start_is_idempotent_per_thread_and_email(tmp_path):
+    with _client(tmp_path) as client:
+        first = client.post(
+            "/api/runs",
+            json={"email_id": "mock-001", "thread_id": "same-thread"},
+        )
+        same_thread = client.post(
+            "/api/runs",
+            json={"email_id": "mock-001", "thread_id": "same-thread"},
+        )
+        same_email = client.post(
+            "/api/runs",
+            json={"email_id": "mock-001", "thread_id": "other-thread"},
+        )
+        approvals = client.get("/api/approvals").json()
+        runs = client.get("/api/runs").json()
+
+    assert first.status_code == same_thread.status_code == same_email.status_code == 201
+    assert same_thread.json()["thread_id"] == first.json()["thread_id"]
+    assert same_email.json()["thread_id"] == first.json()["thread_id"]
+    assert len(approvals) == 1
+    assert len(runs) == 1
+
+
+def test_completed_email_requires_explicit_reprocess(tmp_path):
+    with _client(tmp_path) as client:
+        first = client.post(
+            "/api/runs",
+            json={"email_id": "mock-002", "thread_id": "completed-first"},
+        ).json()
+        reused = client.post(
+            "/api/runs",
+            json={"email_id": "mock-002", "thread_id": "ignored-new-id"},
+        ).json()
+        reprocessed = client.post(
+            "/api/runs",
+            json={"email_id": "mock-002", "reprocess": True},
+        ).json()
+
+    assert reused["thread_id"] == first["thread_id"]
+    assert reprocessed["thread_id"] != first["thread_id"]
+
+
+def test_thread_id_cannot_be_reused_for_another_email(tmp_path):
+    with _client(tmp_path) as client:
+        client.post(
+            "/api/runs",
+            json={"email_id": "mock-001", "thread_id": "claimed-thread"},
+        )
+        response = client.post(
+            "/api/runs",
+            json={"email_id": "mock-002", "thread_id": "claimed-thread"},
+        )
+
+    assert response.status_code == 409
+    assert "另一封邮件" in response.json()["detail"]
+
+
+def test_approval_includes_original_email_context(tmp_path):
+    with _client(tmp_path) as client:
+        client.post(
+            "/api/runs",
+            json={"email_id": "mock-001", "thread_id": "original-context"},
+        )
+        task = client.get("/api/approvals").json()[0]
+
+    assert task["request"]["original_email"] == {
+        "from": "teacher@example.com",
+        "from_name": "王老师",
+        "subject": "项目进度确认",
+        "body": "请回复本周项目进度，并确认周五前能否提交演示版本。",
+    }
+
+
+def test_node_input_value_error_returns_422(tmp_path):
+    class InvalidMailProvider(MockMailProvider):
+        def get_message(self, external_id: str) -> dict:
+            return {
+                "message_id": external_id,
+                "account_id": self.account_id,
+                "from": "broken@example.com",
+                "subject": "缺少正文",
+            }
+
+    with _client(tmp_path) as client:
+        service = client.app.state.workflow_service
+        service.provider = InvalidMailProvider()
+        service._rebuild_graph()
+        response = client.post(
+            "/api/runs",
+            json={"email_id": "broken-message", "thread_id": "invalid-input"},
+        )
+
+    assert response.status_code == 422
+    assert "missing required fields" in response.json()["detail"]
+
+
+def test_approval_cannot_be_decided_twice_via_api(tmp_path):
+    with _client(tmp_path) as client:
+        client.post(
+            "/api/runs",
+            json={"email_id": "mock-001", "thread_id": "single-decision"},
+        )
+        first = client.post(
+            "/api/approvals/single-decision/decision",
+            json={"decision": "reject"},
+        )
+        repeated = client.post(
+            "/api/approvals/single-decision/decision",
+            json={"decision": "reject"},
+        )
+
+    assert first.status_code == 200
+    assert repeated.status_code == 409

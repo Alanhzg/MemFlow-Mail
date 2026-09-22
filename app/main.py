@@ -23,7 +23,7 @@ from app.api_schemas import (
 from app.deepseek_model import DeepSeekModel, ModelProviderError
 from app.mock_model import MockModel
 from app.providers import CalendarProviderError, MailProviderError
-from app.service import MailWorkflowService
+from app.service import MailWorkflowService, RunConflictError
 from app.settings import Settings
 
 
@@ -146,9 +146,17 @@ def create_app(
     def start_run(payload: StartRunRequest, request: Request) -> dict[str, Any]:
         service = _service(request)
         try:
-            result = service.start(payload.email_id, thread_id=payload.thread_id)
+            result = service.start(
+                payload.email_id,
+                thread_id=payload.thread_id,
+                reprocess=payload.reprocess,
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except RunConflictError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ModelProviderError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         return service.repository.get_run(result["thread_id"])

@@ -204,6 +204,12 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
             "subject": f"Re: {state['email']['subject']}",
             "body": state.get("draft"),
         },
+        "original_email": {
+            "from": state["email"]["from"],
+            "from_name": state["email"].get("from_name"),
+            "subject": state["email"]["subject"],
+            "body": state["email"]["body"],
+        },
         "used_memories": [
             item["memory_id"] for item in state.get("retrieved_memories", [])
         ],

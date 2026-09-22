@@ -6,6 +6,7 @@ import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from threading import Lock
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -30,6 +31,10 @@ from app.security_credentials import CredentialCipher
 
 
 QQProviderFactory = Callable[..., MailProvider]
+
+
+class RunConflictError(ValueError):
+    """启动参数与已有运行冲突，调用方应返回 HTTP 409。"""
 
 
 def _masked_email(email_address: str) -> str:
@@ -66,6 +71,7 @@ class MailWorkflowService:
         self.calendar_provider = calendar_provider or MockCalendarProvider(
             self.repository.list_calendar_events()
         )
+        self._start_lock = Lock()
         self._seed_demo_memory()
 
         os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
@@ -307,6 +313,20 @@ class MailWorkflowService:
             except KeyError:
                 continue
             if run["state"].get("account_id") == account_id:
+                if "original_email" not in task["request"]:
+                    email = run["state"].get("email", {})
+                    task = {
+                        **task,
+                        "request": {
+                            **task["request"],
+                            "original_email": {
+                                "from": email.get("from", ""),
+                                "from_name": email.get("from_name"),
+                                "subject": email.get("subject", ""),
+                                "body": email.get("body", ""),
+                            },
+                        },
+                    }
                 visible.append(task)
         return visible
 
@@ -315,29 +335,68 @@ class MailWorkflowService:
         email_id: str,
         *,
         thread_id: str | None = None,
+        reprocess: bool = False,
     ) -> dict[str, Any]:
-        """启动邮件处理，并将暂停任务或完成结果写入 SQLite。"""
+        """幂等启动邮件处理，并将暂停任务或完成结果写入 SQLite。"""
 
         if email_id.startswith("qq:"):
             email = self.repository.get_mail_message(email_id)
         else:
             email = self.provider.get_message(email_id)
-        thread_id = thread_id or f"thread-{uuid4().hex}"
-        config = {"configurable": {"thread_id": thread_id}}
-        result = self.graph.invoke(initial_state(email, thread_id=thread_id), config)
-        interrupts = result.get("__interrupt__", ())
-        status = "pending_approval" if interrupts else "completed"
-        self.repository.save_run(result, status)
-        if interrupts:
-            self.repository.save_pending_approval(thread_id, interrupts[0].value)
-        suggestion = result.get("calendar_suggestion") or {}
-        if suggestion.get("event"):
-            self.repository.save_calendar_approval(
-                action=suggestion["action"],
-                event=suggestion["event"],
-                source_thread_id=thread_id,
+        account_id = email.get("account_id", self.provider.account_id)
+
+        # 本地产品只运行一个服务进程；把查重、执行和持久化放在同一临界区，
+        # 避免连续点击或并发 HTTP 请求同时越过查重检查。
+        with self._start_lock:
+            if thread_id is not None:
+                try:
+                    existing = self.repository.get_run(thread_id)
+                except KeyError:
+                    existing = None
+                if existing is not None:
+                    existing_account = existing["state"].get("account_id")
+                    if existing["email_id"] != email_id or existing_account != account_id:
+                        raise RunConflictError(
+                            f"运行标识 {thread_id} 已用于另一封邮件"
+                        )
+                    return existing["state"]
+
+            pending = self.repository.find_latest_run(
+                account_id=account_id,
+                email_id=email_id,
+                statuses={"pending_approval"},
             )
-        return result
+            if pending is not None:
+                return pending["state"]
+
+            if not reprocess:
+                previous = self.repository.find_latest_run(
+                    account_id=account_id,
+                    email_id=email_id,
+                )
+                if previous is not None:
+                    return previous["state"]
+
+            resolved_thread_id = thread_id or f"thread-{uuid4().hex}"
+            config = {"configurable": {"thread_id": resolved_thread_id}}
+            result = self.graph.invoke(
+                initial_state(email, thread_id=resolved_thread_id), config
+            )
+            interrupts = result.get("__interrupt__", ())
+            status = "pending_approval" if interrupts else "completed"
+            self.repository.save_run(result, status)
+            if interrupts:
+                self.repository.save_pending_approval(
+                    resolved_thread_id, interrupts[0].value
+                )
+            suggestion = result.get("calendar_suggestion") or {}
+            if suggestion.get("event"):
+                self.repository.save_calendar_approval(
+                    action=suggestion["action"],
+                    event=suggestion["event"],
+                    source_thread_id=resolved_thread_id,
+                )
+            return result
 
     def resume(
         self,

@@ -80,6 +80,12 @@ export interface ApprovalTask {
       subject: string;
       body?: string | null;
     };
+    original_email?: {
+      from: string;
+      from_name?: string | null;
+      subject: string;
+      body: string;
+    };
     used_memories: string[];
     draft_warning?: string | null;
     memory_evidence?: Array<{

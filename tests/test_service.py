@@ -1,5 +1,7 @@
 """测试阶段1服务和跨进程式恢复。Tests for the stage 1 workflow service."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 from app.persistence import SQLiteRepository
 from app.service import MailWorkflowService
 
@@ -58,3 +60,22 @@ def test_ignore_email_finishes_without_approval_task(tmp_path):
         assert final["classification"] == "IGNORE"
         assert service.repository.list_pending_approvals() == []
 
+
+
+def test_concurrent_starts_create_one_pending_approval(tmp_path):
+    with MailWorkflowService(tmp_path / "memflow.sqlite3") as service:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(
+                pool.map(
+                    lambda index: service.start(
+                        "mock-001", thread_id=f"concurrent-{index}"
+                    ),
+                    range(4),
+                )
+            )
+        runs = service.repository.list_runs()
+        approvals = service.repository.list_pending_approvals()
+
+    assert len({result["thread_id"] for result in results}) == 1
+    assert len(runs) == 1
+    assert len(approvals) == 1

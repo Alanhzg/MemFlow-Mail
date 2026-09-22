@@ -96,10 +96,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ decision, event: calendarEventInput(event), feedback }),
     }),
-  startRun: (emailId: string) =>
+  startRun: (emailId: string, reprocess = false) =>
     request<AgentRun>("/api/runs", {
       method: "POST",
-      body: JSON.stringify({ email_id: emailId }),
+      body: JSON.stringify({ email_id: emailId, reprocess }),
     }),
   decide: (threadId: string, decision: ApprovalDecision) =>
     request<AgentRun>(`/api/approvals/${threadId}/decision`, {

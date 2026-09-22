@@ -599,6 +599,28 @@ class SQLiteRepository:
             ).fetchall()
         return [self._run_row(row) for row in rows]
 
+    def find_latest_run(
+        self,
+        *,
+        account_id: str,
+        email_id: str,
+        statuses: set[str] | None = None,
+    ) -> dict[str, Any] | None:
+        """按账户和邮件查找最近运行，兼容尚无 account_id 列的旧数据库。"""
+
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM agent_runs WHERE email_id=? ORDER BY updated_at DESC",
+                (email_id,),
+            ).fetchall()
+        for row in rows:
+            run = self._run_row(row)
+            if run["state"].get("account_id") != account_id:
+                continue
+            if statuses is None or run["status"] in statuses:
+                return run
+        return None
+
     def get_run(self, thread_id: str) -> dict[str, Any]:
         with self._connect() as connection:
             row = connection.execute(
