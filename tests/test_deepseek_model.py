@@ -50,6 +50,7 @@ def test_deepseek_draft_uses_sender_content_and_memory_without_annotation():
 
     prompt = captured["json"]["messages"][1]["content"]
     assert captured["url"] == "https://api.deepseek.com/chat/completions"
+    assert captured["json"]["thinking"] == {"type": "disabled"}
     assert "初心不离B" in prompt
     assert "这周六晚上要不要一起吃饭" in prompt
     assert "回复朋友时自然、轻松" in prompt

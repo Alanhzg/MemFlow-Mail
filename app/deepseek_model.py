@@ -61,6 +61,8 @@ class DeepSeekModel(MockModel):
                     },
                     json={
                         "model": self.model,
+                        # 邮件草稿只需要最终正文，关闭思考模式可避免推理耗尽输出额度。
+                        "thinking": {"type": "disabled"},
                         "messages": [
                             {
                                 "role": "system",

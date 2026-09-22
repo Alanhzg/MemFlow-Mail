@@ -263,3 +263,20 @@
 - `npm.cmd run build`：TypeScript 检查和 Vite 生产构建通过。
 - 覆盖邮件时间提取、无时间不猜测、Provider CRUD、空闲时段、所有写操作
   必须审批、审批拒绝、重启恢复和邮件建议转审批任务。
+
+## 2026-09-22 09:49:01 +08:00
+
+### DeepSeek 首次草稿空内容修复
+
+- 确认空草稿不是 API Key、网络或应用启动失败，而是 `deepseek-flash`
+  默认思考模式偶发只消耗推理 token、未返回最终 `content`。
+- 邮件草稿请求明确设置 `thinking.type=disabled`，让模型直接生成最终正文。
+- 保留空内容自动重试和本地安全模板回退，继续保护异常情况下的可用性。
+- 新增请求参数回归测试，防止后续修改意外重新启用思考模式。
+
+### 验证
+
+- 不含真实邮件的 DeepSeek 合成请求返回 `provider=deepseek`、
+  `warning=None`，正文长度 66。
+- DeepSeek 与 API 专项测试：11 项全部通过。
+- 完整回归：58 项全部通过（5.12 秒），仅有 1 条 Starlette 上游弃用警告。
