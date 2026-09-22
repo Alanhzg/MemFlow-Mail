@@ -27,6 +27,7 @@ from app.providers import (
     QQMailProvider,
 )
 from app.schemas import ApprovalDecision
+from app.security import redact_sensitive
 from app.security_credentials import CredentialCipher
 
 
@@ -190,7 +191,7 @@ class MailWorkflowService:
             return result
         except MailProviderError as exc:
             self.repository.save_sync_result(
-                account["account_id"], status="error", error=str(exc)
+                account["account_id"], status="error", error=redact_sensitive(str(exc))
             )
             raise
 
@@ -221,7 +222,7 @@ class MailWorkflowService:
             }
         except MailProviderError as exc:
             self.repository.save_sync_result(
-                account["account_id"], status="error", error=str(exc)
+                account["account_id"], status="error", error=redact_sensitive(str(exc))
             )
             raise
 
@@ -416,7 +417,7 @@ class MailWorkflowService:
             account = self.repository.get_mail_account()
             if account is not None:
                 self.repository.save_sync_result(
-                    account["account_id"], status="error", error=str(exc)
+                    account["account_id"], status="error", error=redact_sensitive(str(exc))
                 )
             raise
         self.repository.complete_approval(thread_id, validated)

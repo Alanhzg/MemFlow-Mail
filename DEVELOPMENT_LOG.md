@@ -414,3 +414,22 @@
 - 阶段 B 记忆、路由和完整流程专项测试：24 项全部通过。
 - `npm run build`：TypeScript 检查和 Vite 生产构建通过。
 - `git diff --check`：通过。
+
+## 2026-09-22 15:58:37 +08:00
+
+### 第一版优化阶段 C：前端结构与工程卫生
+
+- 将 `frontend/src/App.tsx` 从单文件页面实现拆分为通用组件，以及邮箱连接、收件箱、邮件详情、审批、日历、记忆和执行轨迹页面组件；`App.tsx` 仅保留页面切换、数据加载和动作编排。
+- 将记忆与日历重复的异步状态处理合并为统一动作入口，保留原有成功提示、错误回退、刷新行为和 API 契约。
+- 保留并正式接入 `redact_sensitive`：所有外部 Provider/模型的 502 错误响应，以及持久化的邮箱同步错误都先脱敏；新增 API 边界回归测试，确保邮箱、token 和授权信息不会外泄。
+- 删除根目录空 `package-lock.json` 和 `.review_tmp` 临时评审产物，将评审提示词归档到 `docs/first_version_review_prompt.md`，并在 `.gitignore` 中阻止临时评审目录再次进入仓库状态。
+- 新增基于 Vite SSR 与 React 静态渲染的最小 UI 冒烟测试，覆盖审批原文与记忆证据、日历空态、候选记忆确认和执行轨迹节点。
+- 按最终结构更新 README，列出后端安全边界、前端组件与页面、UI 冒烟脚本和评审文档。
+
+### 验证
+
+- `python -m pytest -q --basetemp=.pytest-stage-c-full`：82 项后端测试全部通过。
+- `npm.cmd run typecheck`：TypeScript 类型检查通过。
+- `npm.cmd run test:ui`：审批、日历、记忆和轨迹组件冒烟测试通过。
+- `npm.cmd run build`：Vite 生产构建通过，共转换 26 个模块。
+- `git diff --check`：通过。

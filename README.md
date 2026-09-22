@@ -83,30 +83,49 @@ MailWorkflowService
 
 ```text
 app/
-├── main.py                 # FastAPI 入口与 REST API
-├── api_schemas.py          # API 请求 Schema
-├── service.py              # 工作流应用服务
-├── graph.py                # LangGraph 构建
-├── nodes.py                # 图节点
-├── state.py                # MailAgentState
-├── schemas.py              # 模型与审批 Schema
-├── providers/mail.py       # MailProvider 与 Mock 实现
-├── providers/imap_smtp.py  # QQ IMAP/SMTP 与 MIME 解析
-├── providers/calendar.py   # CalendarProvider 与 Mock 日历
-├── security_credentials.py # 授权码加密
-└── persistence/repository.py
+├── main.py                    # FastAPI 入口、REST API 与错误脱敏边界
+├── api_schemas.py             # API 请求 Schema
+├── service.py                 # 工作流编排、Provider 与仓库装配
+├── graph.py / routing.py      # LangGraph 构建与条件路由
+├── nodes.py / state.py        # 工作流节点与共享状态
+├── mock_model.py              # 确定性分类与本地草稿
+├── deepseek_model.py          # DeepSeek 个性化草稿
+├── settings.py                # 环境配置
+├── security.py                # 外部错误文本脱敏
+├── security_credentials.py    # 授权码 Fernet 加密
+├── providers/
+│   ├── mail.py                # MailProvider 与 Mock 实现
+│   ├── imap_smtp.py           # QQ IMAP/SMTP 与 MIME 解析
+│   └── calendar.py            # CalendarProvider 与 Mock 日历
+└── persistence/repository.py  # SQLite 业务数据与记忆检索
 
 frontend/
-├── src/App.tsx             # React 工作台
-├── src/api.ts              # FastAPI 请求封装
-├── src/types.ts            # TypeScript 数据类型
-├── src/styles.css          # 页面样式
-├── vite.config.ts          # 开发代理和构建配置
+├── src/App.tsx                # 页面切换、数据加载与动作编排
+├── src/components/
+│   ├── Badge.tsx
+│   └── PageGuide.tsx
+├── src/pages/
+│   ├── AccountPanel.tsx
+│   ├── InboxPanel.tsx
+│   ├── MailDetailPanel.tsx
+│   ├── ApprovalList.tsx
+│   ├── CalendarPanel.tsx
+│   ├── MemoryPanel.tsx
+│   └── TracePanel.tsx
+├── src/api.ts / types.ts      # REST 封装与 TypeScript 类型
+├── src/styles.css             # 页面样式
+├── scripts/ui-smoke.mjs       # Vite SSR 组件冒烟测试
+├── vite.config.ts
 └── package.json
 
+docs/
+├── first_version_review.md
+└── first_version_review_prompt.md
+
 tests/
-├── test_api.py             # FastAPI 接口测试
-└── ...                     # Graph、Provider、持久化等测试
+├── test_api.py                # FastAPI 接口测试
+├── test_security.py           # 凭据与错误输出安全边界
+└── ...                        # Graph、Provider、持久化与记忆测试
 ```
 
 ## 首次安装
@@ -253,6 +272,8 @@ http://127.0.0.1:8000
 ```powershell
 uv run pytest
 Set-Location frontend
+npm.cmd run typecheck
+npm.cmd run test:ui
 npm.cmd run build
 ```
 

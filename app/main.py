@@ -23,6 +23,7 @@ from app.api_schemas import (
 from app.deepseek_model import DeepSeekModel, ModelProviderError
 from app.mock_model import MockModel
 from app.providers import CalendarProviderError, MailProviderError
+from app.security import redact_sensitive
 from app.service import MailWorkflowService, RunConflictError
 from app.settings import Settings
 
@@ -113,7 +114,7 @@ def create_app(
                 payload.authorization_code.get_secret_value(),
             )
         except MailProviderError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
     @application.delete("/api/mail/account", status_code=204, tags=["mail"])
     def unbind_mail_account(request: Request) -> Response:
@@ -127,7 +128,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except MailProviderError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
     @application.post("/api/mail/sync", tags=["mail"])
     def sync_mail(request: Request) -> dict[str, Any]:
@@ -136,7 +137,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except MailProviderError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
     @application.get("/api/messages", tags=["mail"])
     def list_messages(request: Request) -> list[dict[str, Any]]:
@@ -158,7 +159,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ModelProviderError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
         return service.repository.get_run(result["thread_id"])
 
     @application.get("/api/runs", tags=["workflow"])
@@ -192,7 +193,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except MailProviderError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
         return service.repository.get_run(thread_id)
 
     @application.get("/api/memories", tags=["memory"])
@@ -287,7 +288,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except CalendarProviderError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
     frontend_dist = Path(__file__).parents[1] / "frontend" / "dist"
     if frontend_dist.is_dir():
