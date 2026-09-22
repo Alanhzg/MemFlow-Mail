@@ -53,6 +53,7 @@ MailWorkflowService
 - 启动 LangGraph 邮件处理；
 - 输出 `IGNORE / NOTIFY / DRAFT / ESCALATE`；
 - 验证码、安全代码和一次性密码按 `NOTIFY` 处理，不生成草稿或发送审批；
+- 结合自动发件地址、邮件头和退订页脚识别系统推送，同样不回复、不审批；
 - 编辑、批准或拒绝回复草稿；
 - 从 SQLite 检查点恢复 HITL；
 - 用户修改或反馈形成候选记忆；

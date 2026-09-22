@@ -77,3 +77,23 @@ def test_verification_code_flow_finishes_without_draft_or_approval():
         "triage_email",
         "update_memory",
     ]
+
+
+def test_system_push_flow_finishes_without_draft_or_approval():
+    graph = build_graph()
+    email = {
+        "message_id": "system-push",
+        "account_id": "mock-account",
+        "from": "follow-suggestions@mail.instagram.com",
+        "subject": "为你推荐更多账户",
+        "body": "你可能有 1 条通知未读。此邮件发给 user@example.com，请退订。",
+    }
+
+    final = graph.invoke(
+        initial_state(email, thread_id="system-push-flow"),
+        config={"configurable": {"thread_id": "system-push-flow"}},
+    )
+
+    assert final["classification"] == "NOTIFY"
+    assert "draft" not in final
+    assert "__interrupt__" not in final

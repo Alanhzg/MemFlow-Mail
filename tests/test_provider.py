@@ -66,6 +66,35 @@ def test_english_one_time_password_is_notify_before_password_risk_rule():
     assert result.risk_level == "low"
 
 
+def test_social_platform_system_push_is_notify_without_reply():
+    result = MockModel().classify(
+        {
+            "from": "follow-suggestions@mail.instagram.com",
+            "from_name": "Instagram",
+            "subject": "在动态中查看更多账户",
+            "body": (
+                "根据你的兴趣推荐的账户。你可能有 1 条通知未读。"
+                "此邮件发给 user@example.com，如果不希望再收到这类邮件，请退订。"
+            ),
+        }
+    )
+
+    assert result.classification == "NOTIFY"
+    assert result.risk_level == "low"
+
+
+def test_human_recommendation_email_is_still_draft():
+    result = MockModel().classify(
+        {
+            "from": "friend@example.com",
+            "subject": "给你推荐一本书",
+            "body": "这本书很适合你，读完后告诉我感受。",
+        }
+    )
+
+    assert result.classification == "DRAFT"
+
+
 def test_mock_draft_has_no_internal_preference_annotation():
     result = MockModel().draft(
         {"from_name": "王老师", "subject": "进度", "body": "请回复"},

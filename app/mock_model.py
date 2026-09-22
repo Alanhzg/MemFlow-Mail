@@ -64,6 +64,61 @@ class MockModel:
                 risk_level="high",
                 reason="邮件涉及敏感或高风险事项",
             )
+
+        # 同时参考自动发件地址、邮件头和系统页脚，避免只凭平台名称误判。
+        sender = str(email.get("from", "")).lower()
+        automated_sender_words = (
+            "no-reply",
+            "noreply",
+            "do-not-reply",
+            "donotreply",
+            "notification",
+            "notifications",
+            "follow-suggestions",
+            "mailer-daemon",
+        )
+        auto_submitted = str(email.get("auto_submitted", "")).lower()
+        precedence = str(email.get("precedence", "")).lower()
+        has_automatic_header = (
+            auto_submitted not in {"", "no"}
+            or precedence in {"bulk", "list", "junk", "auto_reply"}
+        )
+        automated_footer_words = (
+            "此邮件发给",
+            "如果不希望再收到",
+            "请勿回复此邮件",
+            "this email was sent to",
+            "please do not reply",
+            "do not reply to this email",
+            "unsubscribe from these emails",
+        )
+        automated_content_words = (
+            "系统推送",
+            "系统自动发送",
+            "你可能有",
+            "条通知未读",
+            "为你推荐",
+            "recommended for you",
+            "suggested accounts",
+        )
+        looks_like_automatic_message = (
+            has_automatic_header
+            or (
+                any(word in sender for word in automated_sender_words)
+                and (
+                    any(word in text for word in automated_footer_words)
+                    or any(word in text for word in automated_content_words)
+                    or bool(email.get("list_unsubscribe"))
+                )
+            )
+        )
+        if looks_like_automatic_message:
+            return TriageResult(
+                classification="NOTIFY",
+                risk_level="low",
+                reason="邮件由系统自动推送，仅需查看，无须回复",
+            )
+
         if any(word in text for word in ("unsubscribe", "广告", "促销", "优惠")):
             return TriageResult(
                 classification="IGNORE",
