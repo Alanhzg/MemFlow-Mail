@@ -6,9 +6,11 @@ from app.graph import build_graph
 from app.main import create_app
 from app.mock_data import initial_state
 from app.mock_model import MockModel
+from app.nodes import apply_memory_rules
 from app.persistence import SQLiteRepository
 from app.schemas import TriageResult
 from app.service import MailWorkflowService
+from app.settings import Settings
 
 
 def _approval_state(thread_id: str, feedback: str) -> dict:
@@ -127,6 +129,28 @@ def test_approval_exposes_used_memory_and_source(tmp_path):
     assert {"memory_id", "memory_type", "content", "source_type", "source_id"} <= evidence[0].keys()
 
 
+def test_mock_draft_changes_when_relevant_memory_is_disabled(tmp_path):
+    app = create_app(tmp_path / "memory-draft-api.sqlite3", model=MockModel())
+    with TestClient(app) as client:
+        with_memory = client.post("/api/runs", json={"email_id": "mock-001"})
+        first_run = with_memory.json()
+        client.post(
+            f"/api/approvals/{first_run['thread_id']}/decision",
+            json={"decision": "reject"},
+        )
+        client.patch("/api/memories/mem-001", json={"status": "inactive"})
+        without_memory = client.post(
+            "/api/runs", json={"email_id": "mock-001", "reprocess": True}
+        )
+
+    assert with_memory.status_code == 201
+    assert first_run["state"]["draft"].startswith("尊敬的王老师：")
+    assert first_run["state"]["draft_metadata"]["applied_memory_ids"] == ["mem-001"]
+    assert without_memory.status_code == 201
+    assert without_memory.json()["state"]["draft"].startswith("王老师，您好！")
+    assert without_memory.json()["state"]["draft_metadata"]["applied_memory_ids"] == []
+
+
 def test_memory_crud_api(tmp_path):
     app = create_app(tmp_path / "api.sqlite3", model=MockModel())
     with TestClient(app) as client:
@@ -189,8 +213,105 @@ def test_retrieval_excludes_irrelevant_contact_and_candidate(tmp_path):
     assert by_id["same-contact"]["match_reason"] == "same_contact"
     assert by_id["same-contact"]["evidence_group"] == "relevant"
     assert "other-contact" not in by_id
-    assert by_id["related-topic"]["match_reason"] == "related_topic"
+    assert "related-topic" not in by_id
     assert "candidate-contact" not in by_id
+
+
+def test_contactless_feedback_needs_relevance_and_explicit_preference_is_separate(tmp_path):
+    repository = SQLiteRepository(tmp_path / "contactless.sqlite3")
+    for memory_id, content, source_type, structured, confidence in [
+        (
+            "instagram-feedback",
+            "Instagram 日常回复可以口语化",
+            "approval_feedback",
+            {},
+            0.8,
+        ),
+        (
+            "project-feedback",
+            "项目延期时说明新的交付日期",
+            "approval_feedback",
+            {},
+            1.0,
+        ),
+        (
+            "explicit-global",
+            "回复保持简洁",
+            "user_explicit",
+            {"scope": "global"},
+            1.0,
+        ),
+    ]:
+        repository.upsert_memory(
+            memory_id=memory_id,
+            user_id="user-demo",
+            account_id=None,
+            memory_type="semantic",
+            content=content,
+            structured_value=structured,
+            source_type=source_type,
+            source_id=f"fixture:{memory_id}",
+            confidence=confidence,
+            importance=0.8,
+            status="active",
+        )
+
+    unrelated = repository.search_memories(
+        user_id="user-demo",
+        account_id="account-mock",
+        contact="steam@example.com",
+        query_text="Steam 账户通知：您的游戏已更新",
+    )
+    by_id = {item["memory_id"]: item for item in unrelated}
+    assert "instagram-feedback" not in by_id
+    assert "project-feedback" not in by_id
+    assert by_id["explicit-global"]["evidence_group"] == "general_preference"
+
+    related = repository.search_memories(
+        user_id="user-demo",
+        account_id="account-mock",
+        contact="teacher@example.com",
+        query_text="项目延期，请说明交付日期",
+    )
+    by_id = {item["memory_id"]: item for item in related}
+    assert by_id["project-feedback"]["evidence_group"] == "relevant"
+    assert by_id["project-feedback"]["score"] >= repository.memory_min_score
+
+
+def test_memory_score_setting_controls_retrieval(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMFLOW_MEMORY_MIN_SCORE", "1.4")
+    configured = Settings(_env_file=None)
+    assert configured.memory_min_score == 1.4
+
+    db_path = tmp_path / "threshold.sqlite3"
+    repository = SQLiteRepository(db_path, memory_min_score=configured.memory_min_score)
+    repository.upsert_memory(
+        memory_id="related-topic",
+        user_id="user-demo",
+        account_id="account-mock",
+        memory_type="semantic",
+        content="项目延期时说明新的交付日期",
+        structured_value={},
+        source_type="approval_feedback",
+        source_id="fixture:related-topic",
+        confidence=1.0,
+        importance=0.8,
+        status="active",
+    )
+    query = {
+        "user_id": "user-demo",
+        "account_id": "account-mock",
+        "contact": "teacher@example.com",
+        "query_text": "项目延期，请说明交付日期",
+    }
+    assert not repository.search_memories(**query)
+
+    lower_threshold = SQLiteRepository(db_path, memory_min_score=1.2)
+    assert lower_threshold.search_memories(**query)[0]["memory_id"] == "related-topic"
+
+    app = create_app(tmp_path / "configured.sqlite3")
+    with TestClient(app) as client:
+        assert client.app.state.workflow_service.repository.memory_min_score == 1.4
 
 
 def test_procedural_memory_is_returned_as_background_rule(tmp_path):
@@ -213,6 +334,30 @@ def test_procedural_memory_is_returned_as_background_rule(tmp_path):
     assert found["structured_value"]["rule_code"] == "SENSITIVE_ACTION_REQUIRES_REVIEW"
     assert found["evidence_group"] == "background_rule"
     assert found["match_reason"] == "background_rule"
+
+
+def test_background_rule_does_not_escalate_social_account_mention():
+    result = apply_memory_rules(
+        {
+            "email": {
+                "subject": "社区动态",
+                "body": "欢迎关注我们的社交账号，查看更新。",
+            },
+            "classification": "DRAFT",
+            "retrieved_memories": [
+                {
+                    "memory_id": "policy",
+                    "content": "账号变更必须人工确认",
+                    "structured_value": {
+                        "rule_code": "SENSITIVE_ACTION_REQUIRES_REVIEW"
+                    },
+                }
+            ],
+        }
+    )
+
+    assert result["applied_rules"] == []
+    assert "classification" not in result
 
 
 def test_escalate_path_retrieves_memory_evidence(tmp_path):
@@ -320,11 +465,17 @@ def test_procedural_rule_can_elevate_risk_inside_graph():
     assert result["risk_level"] == "high"
     assert result["applied_rules"][0]["rule_code"] == "SENSITIVE_ACTION_REQUIRES_REVIEW"
     assert "draft" not in result
+    assert result["plan"]["classification"] == "ESCALATE"
+    assert "model.draft" not in [step["tool"] for step in result["plan"]["steps"]]
     assert [event["node"] for event in result["trace_events"]] == [
         "parse_email",
         "triage_email",
+        "extract_tasks",
+        "plan_actions",
         "retrieve_memory",
         "apply_memory_rules",
+        "revise_plan",
+        "assess_priority",
     ]
 
 

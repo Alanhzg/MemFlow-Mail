@@ -8,12 +8,15 @@ from langgraph.graph import END, START, StateGraph
 from app.mock_model import MockModel
 from app.nodes import (
     apply_memory_rules,
+    assess_priority,
+    extract_tasks,
     make_draft_reply,
     make_execute_mock_action,
     make_retrieve_memory,
     make_triage_email,
     make_update_memory,
     parse_email,
+    plan_actions,
     review_action,
     suggest_calendar,
 )
@@ -39,8 +42,11 @@ def build_graph(
 
     builder.add_node("parse_email", parse_email)
     builder.add_node("triage_email", make_triage_email(model))
+    builder.add_node("extract_tasks", extract_tasks)
+    builder.add_node("plan_actions", plan_actions)
     builder.add_node("retrieve_memory", make_retrieve_memory(memory_reader))
     builder.add_node("apply_memory_rules", apply_memory_rules)
+    builder.add_node("assess_priority", assess_priority)
     builder.add_node("suggest_calendar", suggest_calendar)
     builder.add_node("draft_reply", make_draft_reply(model))
     builder.add_node("review_action", review_action)
@@ -49,21 +55,25 @@ def build_graph(
 
     builder.add_edge(START, "parse_email")
     builder.add_edge("parse_email", "triage_email")
+    builder.add_edge("triage_email", "extract_tasks")
+    builder.add_edge("extract_tasks", "plan_actions")
     builder.add_conditional_edges(
-        "triage_email",
+        "plan_actions",
         route_after_triage,
         {
             "retrieve_memory": "retrieve_memory",
-            "update_memory": "update_memory",
+            "assess_priority": "assess_priority",
         },
     )
     builder.add_edge("retrieve_memory", "apply_memory_rules")
+    builder.add_edge("apply_memory_rules", "assess_priority")
     builder.add_conditional_edges(
-        "apply_memory_rules",
+        "assess_priority",
         route_after_memory_rules,
         {
             "suggest_calendar": "suggest_calendar",
             "review_action": "review_action",
+            "update_memory": "update_memory",
         },
     )
     builder.add_edge("suggest_calendar", "draft_reply")

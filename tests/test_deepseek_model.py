@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
+import httpx
 
-from app.deepseek_model import DeepSeekModel, ModelProviderError
+from app.deepseek_model import DeepSeekModel
 
 
 class FakeResponse:
@@ -45,7 +45,10 @@ def test_deepseek_draft_uses_sender_content_and_memory_without_annotation():
             "subject": "周末聚餐",
             "body": "这周六晚上要不要一起吃饭？",
         },
-        [{"content": "回复朋友时自然、轻松"}],
+        [
+            {"content": "回复朋友时自然、轻松", "evidence_group": "relevant"},
+            {"content": "所有回复保持简洁", "evidence_group": "general_preference"},
+        ],
     )
 
     prompt = captured["json"]["messages"][1]["content"]
@@ -54,6 +57,8 @@ def test_deepseek_draft_uses_sender_content_and_memory_without_annotation():
     assert "初心不离B" in prompt
     assert "这周六晚上要不要一起吃饭" in prompt
     assert "回复朋友时自然、轻松" in prompt
+    assert "用户明确设置的通用偏好" in prompt
+    assert "所有回复保持简洁" in prompt
     assert result.body == "小王你好，周六晚上可以，一起吃饭吧！"
     assert result.provider == "deepseek"
     assert result.warning is None
@@ -66,10 +71,31 @@ def test_deepseek_error_never_exposes_api_key():
         return FakeResponse({})
 
     model = DeepSeekModel(api_key="never-show-this-key", post=bad_post)
-    with pytest.raises(ModelProviderError) as error:
-        model.draft({"subject": "测试", "body": "正文"}, [])
+    result = model.draft({"subject": "测试", "body": "正文"}, [])
 
-    assert "never-show-this-key" not in str(error.value)
+    assert result.provider == "mock"
+    assert "无法解析" in (result.warning or "")
+    assert "never-show-this-key" not in (result.warning or "")
+
+
+def test_deepseek_retryable_http_error_retries_then_falls_back():
+    calls = 0
+
+    def rate_limited_post(*args: Any, **kwargs: Any) -> httpx.Response:
+        nonlocal calls
+        del args, kwargs
+        calls += 1
+        request = httpx.Request("POST", "https://api.deepseek.com/chat/completions")
+        return httpx.Response(429, request=request, json={"error": {"message": "rate limit"}})
+
+    result = DeepSeekModel(api_key="secret-key", post=rate_limited_post).draft(
+        {"subject": "测试", "body": "正文"},
+        [],
+    )
+
+    assert calls == 2
+    assert result.provider == "mock"
+    assert "请求过于频繁（HTTP 429）" in (result.warning or "")
 
 
 def test_deepseek_empty_content_retries_then_uses_safe_fallback():

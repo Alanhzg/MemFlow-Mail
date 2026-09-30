@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from app.settings import DEFAULT_MEMORY_MIN_SCORE
+
 
 def _now() -> str:
     """数据库统一保存带时区的 UTC 时间。"""
@@ -57,8 +59,11 @@ def _infer_rule_code(memory_type: str, content: str) -> str | None:
 class SQLiteRepository:
     """保存运行、审批和候选记忆，不保存任何凭据。"""
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(
+        self, db_path: str | Path, *, memory_min_score: float = DEFAULT_MEMORY_MIN_SCORE
+    ) -> None:
         self.db_path = Path(db_path)
+        self.memory_min_score = memory_min_score
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
@@ -169,7 +174,7 @@ class SQLiteRepository:
 
     @staticmethod
     def _upgrade_memory_schema(connection: sqlite3.Connection) -> None:
-        """为旧数据库增量补齐阶段3字段，并建立 SQLite FTS 索引。"""
+        """为旧数据库增量补齐阶段3字段，并清除未使用的全文索引。"""
 
         columns = {
             row["name"]
@@ -198,14 +203,9 @@ class SQLiteRepository:
             ON memories(user_id, account_id, memory_type, fingerprint)
             WHERE fingerprint IS NOT NULL AND fingerprint != '';
 
-            CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts
-            USING fts5(memory_id UNINDEXED, content, tokenize='unicode61');
             """
         )
-        connection.execute("DELETE FROM memories_fts")
-        connection.execute(
-            "INSERT INTO memories_fts(memory_id, content) SELECT memory_id, content FROM memories"
-        )
+        connection.execute("DROP TABLE IF EXISTS memories_fts")
 
     def save_mail_account(
         self,
@@ -765,11 +765,6 @@ class SQLiteRepository:
             ).fetchone()
             assert row is not None
             memory_id = row["memory_id"]
-            connection.execute("DELETE FROM memories_fts WHERE memory_id=?", (memory_id,))
-            connection.execute(
-                "INSERT INTO memories_fts(memory_id, content) VALUES (?, ?)",
-                (memory_id, content),
-            )
         return self.get_memory(memory_id)
 
     def _upsert_session_memory(self, state: dict[str, Any], run_status: str) -> None:
@@ -949,9 +944,8 @@ class SQLiteRepository:
     ) -> list[dict[str, Any]]:
         """返回强相关偏好/案例和单独分组的 active 程序规则。
 
-        合成样本中同联系人或明显主题匹配得分约为 1.50，无关 active
-        记忆约为 1.05～1.10，因此相关记忆使用 1.25 作为最低阈值。
-        candidate 和 session 都不参与正式决策。
+        联系人或主题相符且达到配置门槛的记忆才属于强相关。
+        用户明确创建的通用偏好单独分组；candidate 和 session 不参与正式决策。
         """
 
         with self._connect() as connection:
@@ -970,6 +964,7 @@ class SQLiteRepository:
         normalized_contact = (contact or "").strip().lower()
         query_terms = _topic_terms(query_text)
         relevant: list[dict[str, Any]] = []
+        general_preferences: list[dict[str, Any]] = []
         background_rules: list[dict[str, Any]] = []
         now = datetime.now(timezone.utc)
         for row in rows:
@@ -1012,30 +1007,35 @@ class SQLiteRepository:
                 background_rules.append(item)
                 continue
 
-            if item_contact:
-                if not (contact_match or topic_match) or score < 1.25:
-                    continue
+            if item_contact and not contact_match and item["memory_type"] == "semantic":
+                continue
+
+            if (contact_match or topic_match) and score >= self.memory_min_score:
                 item["match_reason"] = (
                     "same_contact" if contact_match else "related_topic"
                 )
-            elif item["memory_type"] == "semantic":
-                item["match_reason"] = (
-                    "related_topic" if topic_match else "general_preference"
-                )
-            elif topic_match and score >= 1.25:
-                item["match_reason"] = "related_topic"
+                item["evidence_group"] = "relevant"
+                relevant.append(item)
+            elif (
+                not item_contact
+                and item["memory_type"] == "semantic"
+                and item["source_type"] == "user_explicit"
+                and structured.get("scope") in {"global", "account"}
+            ):
+                item["match_reason"] = "general_preference"
+                item["evidence_group"] = "general_preference"
+                general_preferences.append(item)
             else:
                 continue
-            item["evidence_group"] = "relevant"
-            relevant.append(item)
 
         relevant.sort(
             key=lambda item: (item["score"], item["updated_at"]), reverse=True
         )
+        general_preferences.sort(key=lambda item: item["updated_at"], reverse=True)
         background_rules.sort(
             key=lambda item: (item["importance"], item["updated_at"]), reverse=True
         )
-        return relevant[:limit] + background_rules[:4]
+        return relevant[:limit] + general_preferences[:4] + background_rules[:4]
 
     def create_explicit_memory(
         self,
@@ -1125,4 +1125,3 @@ class SQLiteRepository:
                 """,
                 (_now(), memory_id),
             )
-            connection.execute("DELETE FROM memories_fts WHERE memory_id=?", (memory_id,))

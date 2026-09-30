@@ -81,7 +81,7 @@ def test_bulk_message_is_notify_even_when_it_requests_a_reply():
     assert "群发" in result.reason
 
 
-def test_explicit_no_reply_is_notify_before_high_risk_rule():
+def test_explicit_no_reply_does_not_lower_high_risk():
     result = MockModel().classify(
         {
             "from": "finance@example.com",
@@ -90,9 +90,21 @@ def test_explicit_no_reply_is_notify_before_high_risk_rule():
         }
     )
 
+    assert result.classification == "ESCALATE"
+    assert result.risk_level == "high"
+
+
+def test_explicit_no_reply_without_high_risk_is_notify():
+    result = MockModel().classify(
+        {
+            "from": "events@example.com",
+            "subject": "活动提醒",
+            "body": "明天活动开始，本邮件无需回复。",
+        }
+    )
+
     assert result.classification == "NOTIFY"
     assert result.risk_level == "low"
-    assert "无需回复" in result.reason
 
 
 def test_social_platform_system_push_is_notify_without_reply():
@@ -131,3 +143,57 @@ def test_mock_draft_has_no_internal_preference_annotation():
     )
 
     assert "已应用偏好" not in result.body
+
+
+def test_mock_draft_applies_relevant_style_and_deadline_preferences():
+    result = MockModel().draft(
+        {
+            "from_name": "王老师",
+            "subject": "项目进度确认",
+            "body": "请确认周五前能否提交演示版本。",
+        },
+        [
+            {
+                "memory_id": "teacher-style",
+                "memory_type": "semantic",
+                "content": "回复老师时保持简短、正式，并明确交付日期",
+                "evidence_group": "relevant",
+            },
+            {
+                "memory_id": "safety-rule",
+                "memory_type": "procedural",
+                "content": "涉及付款必须人工确认",
+                "evidence_group": "background_rule",
+            },
+        ],
+    )
+
+    assert result.body.startswith("尊敬的王老师：")
+    assert "周五前提交" in result.body
+    assert result.body.endswith("此致\n敬礼")
+    assert result.applied_memory_ids == ["teacher-style"]
+    assert "付款" not in result.body
+
+
+def test_mock_draft_ignores_candidate_and_unclassified_memory():
+    email = {"from_name": "王老师", "subject": "进度", "body": "请回复"}
+    baseline = MockModel().draft(email, [])
+    result = MockModel().draft(
+        email,
+        [
+            {
+                "memory_id": "candidate-style",
+                "memory_type": "semantic",
+                "content": "使用生活化口语",
+                "evidence_group": "candidate",
+            },
+            {
+                "memory_id": "legacy-unclassified",
+                "memory_type": "semantic",
+                "content": "保持正式",
+            },
+        ],
+    )
+
+    assert result.body == baseline.body
+    assert result.applied_memory_ids == []

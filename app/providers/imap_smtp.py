@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import imaplib
+import logging
 import re
+import socket
 import smtplib
 import ssl
 from email import policy
@@ -15,6 +17,9 @@ from html.parser import HTMLParser
 from typing import Any, Callable
 
 from app.providers.mail import MailProviderError
+
+
+logger = logging.getLogger(__name__)
 
 
 class _TextExtractor(HTMLParser):
@@ -148,6 +153,7 @@ class ImapSmtpMailProvider:
         smtp_port: int,
         imap_factory: Callable[..., Any] = imaplib.IMAP4_SSL,
         smtp_factory: Callable[..., Any] = smtplib.SMTP_SSL,
+        connection_timeout_seconds: float = 15.0,
     ) -> None:
         self.account_id = account_id
         self.email_address = email_address
@@ -158,6 +164,7 @@ class ImapSmtpMailProvider:
         self.smtp_port = smtp_port
         self._imap_factory = imap_factory
         self._smtp_factory = smtp_factory
+        self._connection_timeout_seconds = connection_timeout_seconds
         self._sent: dict[str, dict[str, Any]] = {}
 
     def _imap(self):
@@ -165,6 +172,7 @@ class ImapSmtpMailProvider:
             self.imap_host,
             self.imap_port,
             ssl_context=ssl.create_default_context(),
+            timeout=self._connection_timeout_seconds,
         )
         client.login(self.email_address, self._authorization_code)
         return client
@@ -174,6 +182,7 @@ class ImapSmtpMailProvider:
             self.smtp_host,
             self.smtp_port,
             context=ssl.create_default_context(),
+            timeout=self._connection_timeout_seconds,
         )
         client.login(self.email_address, self._authorization_code)
         return client
@@ -182,15 +191,41 @@ class ImapSmtpMailProvider:
     def _safe_error(exc: Exception, operation: str) -> MailProviderError:
         if isinstance(exc, (imaplib.IMAP4.error, smtplib.SMTPAuthenticationError)):
             return MailProviderError(
-                f"QQ邮箱{operation}认证失败，请检查邮箱地址、授权码以及 IMAP/SMTP 服务是否开启。",
+                f"QQ邮箱 {operation} 认证失败，请重新生成授权码，并确认 IMAP/SMTP 服务已开启。",
                 code="authentication_failed",
             )
-        if isinstance(exc, (TimeoutError, OSError, smtplib.SMTPException)):
+        if isinstance(exc, socket.gaierror):
             return MailProviderError(
-                f"QQ邮箱{operation}连接失败，请检查网络或代理设置后重试。",
+                f"QQ邮箱 {operation} 服务器地址解析失败，请检查 DNS 或代理设置。",
+                code="dns_failed",
+            )
+        if isinstance(exc, (TimeoutError, socket.timeout)):
+            return MailProviderError(
+                f"QQ邮箱 {operation} 连接超时，请检查网络或代理设置后重试。",
+                code="connection_timeout",
+            )
+        if isinstance(exc, ssl.SSLError):
+            return MailProviderError(
+                f"QQ邮箱 {operation} TLS 安全连接失败，请检查系统时间、证书或代理设置。",
+                code="tls_failed",
+            )
+        if isinstance(exc, (OSError, smtplib.SMTPException)):
+            return MailProviderError(
+                f"QQ邮箱 {operation} 连接失败，请检查网络或代理设置后重试。",
                 code="connection_failed",
             )
-        return MailProviderError(f"QQ邮箱{operation}失败。", code="provider_error")
+        return MailProviderError(f"QQ邮箱 {operation} 失败。", code="provider_error")
+
+    @staticmethod
+    def _log_connection_failure(exc: Exception, operation: str) -> None:
+        """只记录异常类型和 errno，避免服务端文本意外带出账号信息。"""
+
+        logger.warning(
+            "QQ mail %s check failed: exception=%s errno=%s",
+            operation,
+            type(exc).__name__,
+            getattr(exc, "errno", None),
+        )
 
     def test_connection(self) -> dict[str, Any]:
         """只登录并执行 NOOP，绝不发送测试邮件。"""
@@ -198,12 +233,34 @@ class ImapSmtpMailProvider:
         imap_client = smtp_client = None
         try:
             imap_client = self._imap()
-            imap_client.noop()
-            smtp_client = self._smtp()
-            smtp_client.noop()
-            return {"ok": True, "provider": self.provider_name}
+            status, _ = imap_client.noop()
+            if status != "OK":
+                raise MailProviderError(
+                    "QQ邮箱 IMAP 健康检查未返回成功。", code="imap_unavailable"
+                )
+        except MailProviderError:
+            raise
         except Exception as exc:
-            raise self._safe_error(exc, "连接") from exc
+            self._log_connection_failure(exc, "IMAP")
+            raise self._safe_error(exc, "IMAP") from exc
+        try:
+            smtp_client = self._smtp()
+            status, _ = smtp_client.noop()
+            if status != 250:
+                raise MailProviderError(
+                    "QQ邮箱 SMTP 健康检查未返回成功。", code="smtp_unavailable"
+                )
+            return {
+                "ok": True,
+                "provider": self.provider_name,
+                "imap": True,
+                "smtp": True,
+            }
+        except MailProviderError:
+            raise
+        except Exception as exc:
+            self._log_connection_failure(exc, "SMTP")
+            raise self._safe_error(exc, "SMTP") from exc
         finally:
             if imap_client is not None:
                 try:

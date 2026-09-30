@@ -12,8 +12,8 @@ const pageGuides: Record<Page, { purpose: string; steps: string[]; note: string 
     note: "这里只是选择邮件，不会自动回复或发送。",
   },
   detail: {
-    purpose: "让 LangGraph 分类邮件、检索相关记忆，并在需要时生成回复草稿。",
-    steps: ["确认选中的邮件", "点击“开始分析并生成草稿”", "前往审批中心检查结果"],
+    purpose: "让 LangGraph 分类邮件、提取明确待办、检索相关记忆，并在需要时生成回复草稿。",
+    steps: ["确认选中的邮件", "点击“开始分析并生成草稿”", "在审批中心核对优先级、待办、截止时间和草稿"],
     note: "启动处理不会直接发送邮件；只有你在审批中心批准后才可能发送。",
   },
   approvals: {

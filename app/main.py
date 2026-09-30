@@ -71,6 +71,7 @@ def create_app(
                 else settings.credential_key_path
             ),
             model=model or _configured_model(settings),
+            memory_min_score=settings.memory_min_score,
         )
         yield
         application.state.workflow_service.close()
@@ -151,10 +152,10 @@ def create_app(
         )
 
     @application.post("/api/runs", status_code=201, tags=["workflow"])
-    def start_run(payload: StartRunRequest, request: Request) -> dict[str, Any]:
+    def start_run(payload: StartRunRequest, request: Request, response: Response) -> dict[str, Any]:
         service = _service(request)
         try:
-            result = service.start(
+            result, reused = service.start_with_result(
                 payload.email_id,
                 thread_id=payload.thread_id,
                 reprocess=payload.reprocess,
@@ -167,7 +168,9 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ModelProviderError as exc:
             raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
-        return service.repository.get_run(result["thread_id"])
+        if reused:
+            response.status_code = 200
+        return {**service.repository.get_run(result["thread_id"]), "reused": reused}
 
     @application.get("/api/runs", tags=["workflow"])
     def list_runs(request: Request) -> list[dict[str, Any]]:

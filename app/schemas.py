@@ -27,6 +27,7 @@ class DraftResult(BaseModel):
     body: str = Field(min_length=1)
     provider: str = "mock"
     warning: str | None = None
+    applied_memory_ids: list[str] = Field(default_factory=list)
 
 
 class ApprovalDecision(BaseModel):

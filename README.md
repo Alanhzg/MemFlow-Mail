@@ -11,7 +11,6 @@ FastAPI + React、HITL 审批、可选 DeepSeek 草稿、四层记忆和安全�
 - FastAPI + Uvicorn
 - LangGraph + SQLite Checkpointer
 - SQLite 业务仓库
-- SQLite FTS5 全文检索
 - Pydantic / Pydantic Settings
 - tzdata（Windows 时区数据）
 - Python IMAP / SMTP / email
@@ -36,7 +35,6 @@ MailWorkflowService
    ├── Calendar Suggestion / HITL
    └── SQLiteRepository
           ├── agent_runs / approval_tasks / memories
-          ├── memories_fts
           ├── mail_accounts / mail_sync_states
           ├── mail_messages
           └── calendar_approval_tasks / calendar_events
@@ -53,12 +51,16 @@ MailWorkflowService
 - 启动 LangGraph 邮件处理；
 - 输出 `IGNORE / NOTIFY / DRAFT / ESCALATE`；
 - 验证码、安全代码和一次性密码按 `NOTIFY` 处理，不生成草稿或发送审批；
-- 结合自动发件地址和邮件头识别系统推送；群发头、邮件列表头或正文明确说明“无需回复”时直接按 `NOTIFY` 处理，不生成草稿、不创建审批；
+- 结合自动发件地址和邮件头识别系统推送；群发头、邮件列表头或正文明确说明“无需回复”时，普通内容按 `NOTIFY` 处理；付款请求、转账、合同或账号变更等敏感内容仍进入 `ESCALATE` 人工审核，社交账号、英文示例词和防诈骗提醒不会仅因单个词被升级；
 - 编辑、批准或拒绝回复草稿；
 - 从 SQLite 检查点恢复 HITL；
 - 用户修改或反馈形成候选记忆；
 - 四类记忆结构化区分：会话、语义、情景、程序；
-- 按用户、邮箱账户和联系人隔离并召回历史案例；
+- 按用户、邮箱账户和联系人隔离并召回历史案例；带联系人的语义偏好只用于该联系人，强相关记忆需达到 `MEMFLOW_MEMORY_MIN_SCORE` 门槛，用户明确创建的通用偏好单独展示；
+- Mock 与 DeepSeek 草稿都会应用已确认的强相关记忆和通用偏好；本地模板支持正式/口语语气与来信中已有的日期表达，并在轨迹中记录实际应用的记忆，候选记忆和安全规则不会写入正文；
+- 从“请、需要、麻烦、务必、please”等明确请求中提取邮件待办，保留原始截止文字并在可确定时转换为日期；否定请求和普通通知不会生成待办，审批页与执行轨迹都可核对结果；
+- 将邮件评为低、普通、高或紧急优先级，并展示风险、紧急措辞、临近截止日期和相关记忆等具体依据；记忆只能提高优先级，不能降低风险或绕过审批；
+- 按分类生成结构化处理计划，并从注册表选择最小工具集合；审批页和执行轨迹显示每一步的动作、原因及工具标识，外部发信始终标记为必须人工批准；记忆规则把邮件升级为高风险时会同步修订计划并移除自动草稿步骤；
 - 重复反馈自动累积证据并提高候选偏好的置信度；
 - 明确新增、编辑、启用、停用和软删除长期记忆；
 - 审批草稿展示本次使用的记忆及其来源；
@@ -87,10 +89,15 @@ MailWorkflowService
 app/
 ├── main.py                    # FastAPI 入口、REST API 与错误脱敏边界
 ├── api_schemas.py             # API 请求 Schema
+├── schemas.py                 # 工作流数据 Schema
 ├── service.py                 # 工作流编排、Provider 与仓库装配
+├── demo.py / mock_data.py     # 本地演示与模拟邮件数据
 ├── graph.py / routing.py      # LangGraph 构建与条件路由
 ├── nodes.py / state.py        # 工作流节点与共享状态
 ├── mock_model.py              # 确定性分类与本地草稿
+├── risk.py                    # 敏感意图与风险上下文规则
+├── tasks.py / priority.py     # 待办截止提取与可解释优先级
+├── tool_registry.py           # 工具注册表、处理计划与安全校验
 ├── deepseek_model.py          # DeepSeek 个性化草稿
 ├── settings.py                # 环境配置
 ├── security.py                # 外部错误文本脱敏
@@ -117,12 +124,17 @@ frontend/
 ├── src/api.ts / types.ts      # REST 封装与 TypeScript 类型
 ├── src/styles.css             # 页面样式
 ├── scripts/ui-smoke.mjs       # Vite SSR 组件冒烟测试
+├── scripts/ui-e2e.mjs         # 隔离 Mock 数据的 Chrome 端到端测试
 ├── vite.config.ts
 └── package.json
 
 docs/
-├── first_version_review.md
-└── first_version_review_prompt.md
+├── first_version_review.md / first_version_review_prompt.md
+├── second_version_review.md
+└── optimization_progress_review.md
+
+scripts/
+└── evaluate_quality.py       # 脱敏样本与本地库质量评估
 
 tests/
 ├── test_api.py                # FastAPI 接口测试
@@ -190,6 +202,8 @@ https://api-docs.deepseek.com/api/create-chat-completion/
 
 启用后，邮件的发件人、主题、正文和检索到的偏好会发送到 DeepSeek API 用于
 生成草稿。API Key 只由 FastAPI 后端读取，不进入浏览器、SQLite、运行状态或日志。
+如果 DeepSeek 遇到限流、网络超时、内容过滤或异常响应，系统会对可重试错误重试一次，
+仍失败时使用本地安全模板继续进入审批中心，并在草稿上方显示不含敏感信息的回退原因。
 
 ## 开发模式
 
@@ -253,8 +267,8 @@ http://127.0.0.1:8000
 | DELETE | `/api/mail/account` | 解绑并删除凭据 |
 | POST | `/api/mail/account/test` | 无发送连接测试 |
 | POST | `/api/mail/sync` | 增量同步未读邮件 |
-| GET | `/api/messages?query=&offset=&limit=` | 按主题或发件人搜索并分页读取收件箱 |
-| POST | `/api/runs` | 启动邮件处理 |
+| GET | `/api/messages?query=&offset=&limit=` | 按主题或发件人搜索并分页读取收件箱；默认 `offset=0`、`limit=20`，最大 100 |
+| POST | `/api/runs` | 启动邮件处理；新建返回 201，复用旧运行返回 200 且 `reused=true` |
 | GET | `/api/runs` | 查看运行记录 |
 | GET | `/api/runs/{thread_id}` | 查看单次运行 |
 | GET | `/api/approvals` | 查看待审批任务 |
@@ -264,10 +278,12 @@ http://127.0.0.1:8000
 | PATCH | `/api/memories/{memory_id}` | 编辑、启用或停用记忆 |
 | DELETE | `/api/memories/{memory_id}` | 软删除记忆 |
 | GET | `/api/calendar/events` | 查询已批准日程 |
-| GET | `/api/calendar/free-slots` | 查询空闲时段 |
+| GET | `/api/calendar/free-slots?start=&end=&duration_minutes=` | 查询空闲时段，时长须在 15–480 分钟之间 |
 | GET | `/api/calendar/approvals` | 查询待审批日程操作 |
 | POST | `/api/calendar/proposals` | 提交日程写操作申请 |
 | POST | `/api/calendar/approvals/{task_id}/decision` | 批准或拒绝日程操作 |
+
+`POST /api/runs` 接收 `email_id`，可选 `thread_id` 和 `reprocess`。默认复用该邮件已有运行；`reprocess=true` 会在旧运行完成后新建运行。若仍有待审批任务，明确重新处理返回 409，需先处理原任务。
 
 ## 测试与构建
 
@@ -276,8 +292,16 @@ uv run pytest
 Set-Location frontend
 npm.cmd run typecheck
 npm.cmd run test:ui
+npm.cmd run test:e2e
 npm.cmd run build
 ```
+
+`test:e2e` 会自动启动端口 8011 的 Mock 后端、端口 5174 的 Vite 和无界面
+Chrome/Edge，使用操作系统临时目录中的独立数据库。它验证收件箱搜索、启动处理、
+编辑并批准草稿、执行轨迹和空闲时段回填；不会读取现有数据库、调用 DeepSeek 或连接
+真实邮箱。验证截图写入被 Git 忽略的 `frontend/test-results/`，所有临时进程在结束时关闭。
+
+可运行 `uv run python -m scripts.evaluate_quality` 查看脱敏样本的记忆召回率、误召率和分类结果。传入 `--db <本地 SQLite 副本路径>` 时，脚本只读源库，并通过临时快照输出汇总计数，不打印邮件正文；没有逐封人工标签的真实库汇总不能当作准确率。
 
 ## 阶段边界
 
@@ -292,9 +316,9 @@ npm.cmd run build
 - 登录注册、多邮箱统一账户体系和跨设备同步；
 - 正式评估集、线上监控和生产部署。
 
-当前版本仍刻意使用 SQLite + FTS5，不引入向量数据库。MockCalendar 通过统一
+当前版本使用 SQLite 中的结构化字段和轻量主题匹配检索记忆，不引入向量数据库。MockCalendar 通过统一
 `CalendarProvider` 接口隔离，后续接入真实日历时可以替换 Provider，而无需
-绕过现有 HITL 安全边界。当前版本仍适合单用户、单 QQ 邮箱的本地 MVP。
+绕过现有 HITL 安全边界。当前版本适合单用户、单 QQ 邮箱、本机单进程运行；没有登录鉴权或多进程并发协调，不能直接暴露为公共服务。
 
 代码级验收与离线测试不需要真实授权码。最终的真实 QQ 联调验收需要用户
 在本机页面中自行输入授权码；授权码不应粘贴到聊天、源码或 Git 提交中。

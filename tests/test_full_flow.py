@@ -25,8 +25,11 @@ def test_complete_draft_flow_has_full_ordered_trace():
     assert [event["node"] for event in final["trace_events"]] == [
         "parse_email",
         "triage_email",
+        "extract_tasks",
+        "plan_actions",
         "retrieve_memory",
         "apply_memory_rules",
+        "assess_priority",
         "suggest_calendar",
         "draft_reply",
         "review_action",
@@ -51,6 +54,9 @@ def test_ignore_flow_finishes_without_draft_or_approval():
     assert [event["node"] for event in final["trace_events"]] == [
         "parse_email",
         "triage_email",
+        "extract_tasks",
+        "plan_actions",
+        "assess_priority",
         "update_memory",
     ]
 
@@ -76,6 +82,9 @@ def test_verification_code_flow_finishes_without_draft_or_approval():
     assert [event["node"] for event in final["trace_events"]] == [
         "parse_email",
         "triage_email",
+        "extract_tasks",
+        "plan_actions",
+        "assess_priority",
         "update_memory",
     ]
 
@@ -115,8 +124,8 @@ def test_bulk_or_explicit_no_reply_flow_never_creates_approval():
             "message_id": "explicit-no-reply",
             "account_id": "mock-account",
             "from": "finance@example.com",
-            "subject": "合同付款状态",
-            "body": "合同付款已经完成，本邮件无需回复。",
+            "subject": "活动提醒",
+            "body": "明天活动开始，本邮件无需回复。",
         },
     ]
 
@@ -133,5 +142,42 @@ def test_bulk_or_explicit_no_reply_flow_never_creates_approval():
         assert [event["node"] for event in final["trace_events"]] == [
             "parse_email",
             "triage_email",
+            "extract_tasks",
+            "plan_actions",
+            "assess_priority",
             "update_memory",
         ]
+
+
+def test_bulk_high_risk_email_reaches_manual_review():
+    graph = build_graph()
+    email = {
+        "message_id": "bulk-high-risk",
+        "account_id": "mock-account",
+        "from": "finance@example.com",
+        "subject": "合同款变更",
+        "body": "请把合同款转账到新账号。",
+        "precedence": "bulk",
+    }
+
+    result = graph.invoke(
+        initial_state(email, thread_id="bulk-high-risk-flow"),
+        config={"configurable": {"thread_id": "bulk-high-risk-flow"}},
+    )
+
+    assert result["classification"] == "ESCALATE"
+    assert result["risk_level"] == "high"
+    assert "__interrupt__" in result
+    request = result["__interrupt__"][0].value
+    assert request["action"] == "manual_review"
+    assert "HIGH_RISK_CONTENT" in request["reason_codes"]
+    assert "draft" not in result
+    assert [event["node"] for event in result["trace_events"]] == [
+        "parse_email",
+        "triage_email",
+        "extract_tasks",
+        "plan_actions",
+        "retrieve_memory",
+        "apply_memory_rules",
+        "assess_priority",
+    ]

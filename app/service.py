@@ -29,6 +29,7 @@ from app.providers import (
 from app.schemas import ApprovalDecision
 from app.security import redact_sensitive
 from app.security_credentials import CredentialCipher
+from app.settings import DEFAULT_MEMORY_MIN_SCORE
 
 
 QQProviderFactory = Callable[..., MailProvider]
@@ -58,10 +59,13 @@ class MailWorkflowService:
         qq_provider_factory: QQProviderFactory = QQMailProvider,
         model: MockModel | None = None,
         calendar_provider: CalendarProvider | None = None,
+        memory_min_score: float = DEFAULT_MEMORY_MIN_SCORE,
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.repository = SQLiteRepository(self.db_path)
+        self.repository = SQLiteRepository(
+            self.db_path, memory_min_score=memory_min_score
+        )
         self.cipher = CredentialCipher(
             credential_key_path or self.db_path.with_name("credential.key")
         )
@@ -112,7 +116,11 @@ class MailWorkflowService:
             source_type="fixture",
             source_id=memory["source_id"],
             confidence=1.0,
-            structured_value={"contact_role": "teacher", "scope": "mock"},
+            structured_value={
+                "contact": "teacher@example.com",
+                "contact_role": "teacher",
+                "scope": "mock",
+            },
             importance=0.6,
             status="active",
         )
@@ -356,7 +364,19 @@ class MailWorkflowService:
         thread_id: str | None = None,
         reprocess: bool = False,
     ) -> dict[str, Any]:
-        """幂等启动邮件处理，并将暂停任务或完成结果写入 SQLite。"""
+        result, _ = self.start_with_result(
+            email_id, thread_id=thread_id, reprocess=reprocess
+        )
+        return result
+
+    def start_with_result(
+        self,
+        email_id: str,
+        *,
+        thread_id: str | None = None,
+        reprocess: bool = False,
+    ) -> tuple[dict[str, Any], bool]:
+        """Return the workflow state and whether an existing run was reused."""
 
         if email_id.startswith("qq:"):
             email = self.repository.get_mail_message(email_id)
@@ -376,7 +396,9 @@ class MailWorkflowService:
                         raise RunConflictError(
                             f"运行标识 {thread_id} 已用于另一封邮件"
                         )
-                    return existing["state"]
+                    if reprocess:
+                        raise RunConflictError("重新处理必须使用新的运行标识")
+                    return existing["state"], True
 
             pending = self.repository.find_latest_run(
                 account_id=account_id,
@@ -384,7 +406,9 @@ class MailWorkflowService:
                 statuses={"pending_approval"},
             )
             if pending is not None:
-                return pending["state"]
+                if reprocess:
+                    raise RunConflictError("这封邮件已有待审批任务，请先处理该任务后再重新处理")
+                return pending["state"], True
 
             if not reprocess:
                 previous = self.repository.find_latest_run(
@@ -392,7 +416,7 @@ class MailWorkflowService:
                     email_id=email_id,
                 )
                 if previous is not None:
-                    return previous["state"]
+                    return previous["state"], True
 
             resolved_thread_id = thread_id or f"thread-{uuid4().hex}"
             config = {"configurable": {"thread_id": resolved_thread_id}}
@@ -413,7 +437,7 @@ class MailWorkflowService:
                     event=suggestion["event"],
                     source_thread_id=resolved_thread_id,
                 )
-            return result
+            return result, False
 
     def resume(
         self,

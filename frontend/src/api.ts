@@ -82,6 +82,10 @@ export const api = {
   deleteMemory: (memoryId: string) =>
     request<void>(`/api/memories/${memoryId}`, { method: "DELETE" }),
   calendarEvents: () => request<CalendarEvent[]>("/api/calendar/events"),
+  calendarFreeSlots: (start: string, end: string, durationMinutes: number) => {
+    const parameters = new URLSearchParams({ start, end, duration_minutes: String(durationMinutes) });
+    return request<Array<{ start_at: string; end_at: string }>>(`/api/calendar/free-slots?${parameters.toString()}`);
+  },
   calendarApprovals: () =>
     request<CalendarApproval[]>("/api/calendar/approvals"),
   proposeCalendar: (

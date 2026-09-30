@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from app.schemas import DraftResult, TriageResult
+from app.risk import has_high_risk_content
 
 
 class MockModel:
@@ -38,6 +39,15 @@ class MockModel:
                 classification="NOTIFY",
                 risk_level="low",
                 reason="邮件包含验证码或一次性安全代码，仅需查看，无须回复",
+            )
+
+        if has_high_risk_content(
+            str(email.get("subject", "")), str(email.get("body", ""))
+        ):
+            return TriageResult(
+                classification="ESCALATE",
+                risk_level="high",
+                reason="邮件涉及敏感或高风险事项",
             )
 
         precedence = str(email.get("precedence", "")).lower()
@@ -76,28 +86,6 @@ class MockModel:
                     if is_bulk_message
                     else "邮件明确说明无需回复，仅需查看"
                 ),
-            )
-
-        high_risk_words = (
-            "password",
-            "payment",
-            "invoice",
-            "contract",
-            "bank account",
-            "account number",
-            "wire transfer",
-            "transfer funds",
-            "credentials",
-            "付款",
-            "合同",
-            "账号",
-            "转账",
-        )
-        if any(word in text for word in high_risk_words):
-            return TriageResult(
-                classification="ESCALATE",
-                risk_level="high",
-                reason="邮件涉及敏感或高风险事项",
             )
 
         sender = str(email.get("from", "")).lower()
@@ -171,10 +159,78 @@ class MockModel:
         )
 
     def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
-        sender_name = email.get("from_name") or "您好"
-        body = (
-            f"{sender_name}，您好！\n\n"
-            f"已收到您关于“{email['subject']}”的邮件。我会按约定推进，并及时同步进展。\n\n"
-            "谢谢！"
+        usable_memories = [
+            memory
+            for memory in memories
+            if memory.get("content")
+            and memory.get("memory_type", "semantic") in {"semantic", "episodic"}
+            and memory.get("evidence_group") in {"relevant", "general_preference"}
+        ]
+        preference_text = " ".join(str(memory["content"]) for memory in usable_memories)
+        wants_formal = any(word in preference_text for word in ("正式", "严谨", "礼貌"))
+        wants_casual = not wants_formal and any(
+            word in preference_text for word in ("口语", "自然", "生活化", "轻松")
         )
-        return DraftResult(body=body, provider="mock")
+        wants_deadline = any(
+            word in preference_text for word in ("日期", "时间", "期限", "截止", "交付")
+        )
+        sender_name = email.get("from_name") or "您好"
+        greeting = (
+            f"尊敬的{sender_name}："
+            if wants_formal
+            else f"{sender_name}，你好！"
+            if wants_casual
+            else f"{sender_name}，您好！"
+        )
+        progress = f"已收到您关于“{email['subject']}”的邮件。"
+        if wants_deadline:
+            deadline = self._deadline_from_email(email)
+            progress += (
+                f"关于{deadline}提交的安排，我会按计划推进，并及时同步进展。"
+                if deadline
+                else "我会核对当前进度，并尽快回复明确的完成时间。"
+            )
+        else:
+            progress += "我会按约定推进，并及时同步进展。"
+        closing = "此致\n敬礼" if wants_formal else "谢谢！"
+        applied_ids = [
+            str(memory["memory_id"])
+            for memory in usable_memories
+            if memory.get("memory_id")
+            and any(
+                word in str(memory["content"])
+                for word in (
+                    "正式",
+                    "严谨",
+                    "礼貌",
+                    "口语",
+                    "自然",
+                    "生活化",
+                    "轻松",
+                    "日期",
+                    "时间",
+                    "期限",
+                    "截止",
+                    "交付",
+                )
+            )
+        ]
+        return DraftResult(
+            body=f"{greeting}\n\n{progress}\n\n{closing}",
+            provider="mock",
+            applied_memory_ids=applied_ids,
+        )
+
+    @staticmethod
+    def _deadline_from_email(email: dict[str, Any]) -> str | None:
+        text = f"{email.get('subject', '')} {email.get('body', '')}"
+        patterns = (
+            r"(?:本周|下周)?(?:周|星期)[一二三四五六日天](?:之前|以前|前)?",
+            r"\d{1,2}月\d{1,2}日(?:之前|以前|前)?",
+            r"(?:今天|明天|后天)(?:之前|以前|前)?",
+        )
+        for pattern in patterns:
+            match = re.search(pattern, text)
+            if match:
+                return match.group(0)
+        return None

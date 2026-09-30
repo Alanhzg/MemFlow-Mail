@@ -440,7 +440,7 @@
 
 - 将 RFC 群发信号 `Precedence: bulk/list/junk`、`List-ID` 和 `List-Unsubscribe` 作为明确的群发识别依据，并在 QQ MIME 解析结果中新增 `list_id`。
 - 增加“无需回复、无须回复、不需要回复、请勿回复、no reply required、no need to respond、do not reply”等中英文明确说明的确定性分类规则。
-- 群发或明确无需回复的邮件优先归类为 `NOTIFY / low`；即使正文包含“请回复”或付款、合同等词，也只供查看，不生成草稿、不检索记忆、不创建发送或人工审批任务。
+- 当时的实现把群发或明确无需回复的邮件优先归类为 `NOTIFY / low`，即使包含付款、合同等高风险词也不进入人工审核；这一风险已在 2026-09-24 的修复中纠正。
 - README 同步说明这一行为边界；新增分类优先级、MIME 邮件头和完整 LangGraph 无审批路径测试。
 
 ### 验证
@@ -462,7 +462,7 @@
 
 ### 验证
 
-- `python -m pytest --basetemp=.pytest-stage-d-final`：87 项后端测试全部通过。
+- `python -m pytest --basetemp=.pytest-stage-d-final`：当时记录为 87 项全部通过；事后复核该提交为 86 通过、1 失败，失败项是连接测试的过时断言。
 - `npm.cmd run typecheck`：TypeScript 类型检查通过。
 - `npm.cmd run test:ui`：阶段 D 五项核心界面静态渲染通过。
 - `npm.cmd run build`：Vite 生产构建通过，共转换 27 个模块。
@@ -481,8 +481,178 @@
 ### 验证
 
 - `python -m compileall -q app tests`：通过。
-- `python -m pytest --basetemp=.pytest-comments-final`：87 项后端测试全部通过。
+- `python -m pytest --basetemp=.pytest-comments-final`：当时记录为 87 项全部通过；事后复核该提交为 86 通过、1 失败，失败项是连接测试的过时断言。
 - `npm.cmd run typecheck`：TypeScript 类型检查通过。
 - `npm.cmd run test:ui`：UI 冒烟测试通过。
 - `npm.cmd run build`：Vite 生产构建通过，共转换 27 个模块。
 - 全仓代码注释标记复查与 `git diff --check`：通过。
+
+## 2026-09-22 17:59:11 +08:00
+
+### 第一版问题复核（阶段 A–D 完成度核对）
+
+- 逐条核对 `docs/first_version_review.md` 的 18 个问题：17 项已由代码与测试确认解决，
+  P2-8（README 目录树与 REST 说明）为部分解决；阶段 A、B、C 验收达标，阶段 D 功能达标
+  但缺少该阶段要求的人工界面走查。
+- 新增复核报告 `docs/optimization_progress_review.md`，包含逐条证据、阶段验收核对、
+  新发现问题（N1～N10）与按批次的后续计划。
+- 发现后端测试红灯：`tests/test_stage2_qq.py::test_connection_check_does_not_change_last_sync_time`
+  要求 `mail_sync_states` 中不存在该账户整行，但 `save_mail_account` 自阶段 2（`3b98e68`）
+  起就在绑定时写入 `status='idle'` 的同步行（`app/persistence/repository.py:251-258`）。
+  用 `git worktree` 回到阶段 D 提交 `fe4bd68` 运行同一单测，同样失败，因此阶段 C/D 日志中
+  "87 项全部通过"不可复现；实际为 87 项中 1 项失败、其余通过。修复方向：断言改为
+  "连接测试不写 `last_synced_at` 且状态仍为 `idle`"。
+- 同时记录：前端拆分后仍有超长单行 JSX；`/api/calendar/free-slots` 仍无前端入口；
+  记忆相关性阈值 1.25 为硬编码；本机 API 无鉴权且去重锁只在单进程内生效；Mock 草稿仍不读记忆。
+
+### 验证
+
+- `uv run pytest -q --basetemp=data/pytest-review -p no:cacheprovider`：
+  87 项（83 个测试函数 + `test_routing.py` 参数化展开）中 1 项失败、其余通过。
+- `git worktree add <临时目录> fe4bd68 --detach` 后运行同一单测：同样 `FAILED`。
+- `cd frontend && npm run typecheck` / `npm run test:ui` / `npm run build`：全部通过（27 modules）。
+- 本次只新增复核报告，未修改业务代码；临时 worktree 与临时 pytest 目录已清理。
+
+## 2026-09-24：第二次检查后的第一批修复
+
+- 高风险词判定前移到群发头、邮件列表头和“无需回复”判定之前。命中付款、合同、账号、转账等现有高风险规则的邮件进入 `ESCALATE / high` 与人工审核；普通群发和无需回复邮件仍走 `NOTIFY`。验证码的既有优先规则保持原样。
+- 增加 `Precedence: bulk`、`List-Unsubscribe`、正文“请勿回复”与高风险内容的组合回归测试，并验证群发高风险邮件在完整工作流中暂停等待人工审核。
+- 连接测试改为断言绑定账户的同步状态仍为 `idle`，且 `last_synced_at` 为 `None`；更正上方两处历史测试记录。README 的分类说明同步更新。
+
+### 验证
+
+- `uv run pytest -q -p no:cacheprovider --basetemp=data/pytest-first-fix-full`：92 项全部通过。
+- `git diff --check`：通过。
+
+## 2026-09-24：第二次检查后的第二批修复
+
+- 无联系人语义记忆不再无条件进入“强相关”组；带联系人的语义偏好只用于同一联系人。强相关召回统一要求联系人或主题相符，且匹配分达到 `MEMFLOW_MEMORY_MIN_SCORE`（默认 1.25）。
+- 用户明确创建的全局或账户通用偏好保留作用，单独标为“通用偏好”；审批页和 DeepSeek 提示与强相关记忆分开展示。测试用老师偏好补上联系人字段。
+- 分类器和程序规则共用敏感内容判定。社交账号、英文示例 `invoices`、防诈骗提醒、两步验证等信息性语境不再仅凭单个关键词升级风险；付款、账号变更与转账请求仍进入人工审核。
+- 新增 `scripts/evaluate_quality.py`：用脱敏标注样本计算记忆 precision/recall 与分类命中数；可选只读审计本地 SQLite 副本，仅输出汇总，不打印真实邮件内容。
+
+### 验证
+
+- `uv run pytest -q -p no:cacheprovider --basetemp=data/pytest-second-fix-verified`：102 项全部通过。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过。
+- 脱敏样本评测：记忆 4 个查询，precision/recall 均为 1.0；分类 9/9 与人工标注一致。样本规模很小，不能推断真实邮箱的准确率。
+- 对 `data/review-20260922/realdata.sqlite3` 的只读审计：273 封（含报告期间插入的 1 封测试邮件），39 封召回强相关记忆，0 封出现低于阈值的强相关记忆；旧关键词命中 9 封，当前 1 封进入高风险审核。真实邮箱没有逐封完整标签，不能由此计算分类准确率。
+- `git diff --check`：通过。
+
+## 2026-09-28：第二次检查后的第三批修复
+
+- `POST /api/runs` 现在区分新建与复用：新建返回 201 和 `reused=false`，复用返回 200 和 `reused=true`。明确重新处理遇到待审批任务时返回 409，避免用户以为已经创建了新运行。
+- 历史审批草稿的旧“已应用偏好”尾注统一由一个前端函数隐藏；审批提交也使用相同正文比较，未编辑时不再误发 `edited_draft`。
+- 删除没有任何查询消费者的 `memories_fts` 表及同步写入。旧数据库启动时只删除这个派生索引，保留全部记忆业务数据。
+- 日历页新增空闲时段查询入口，支持 15–480 分钟时长；选择候选时段会回填新建日程申请，仍需提交并审批后才会写入日历。
+- README 补齐缺失模块、检查报告、运行复用语义、消息分页默认值、空闲时段参数，以及本机单用户单进程和无登录鉴权的适用边界。
+- UI 冒烟增加旧草稿显示/提交语义和空闲时段入口检查。当前运行环境未提供可连接的浏览器实例，因此没有新增真机自动点击记录；第二次检查报告中已有的 Chrome CDP 人工走查记录继续保留。
+
+### 验证
+
+- `uv run pytest -q -p no:cacheprovider --basetemp=data/pytest-third-fix-final`：108 项全部通过（含空闲时长 15/480 分钟边界与 14/481 分钟拒绝测试）。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过。
+- `git diff --check`：通过，仅有 Git 的 CRLF 工作区提示。
+
+## 2026-09-28：固化浏览器端到端回归测试
+
+- 新增 `frontend/scripts/ui-e2e.mjs` 与 `npm.cmd run test:e2e`。测试自动启动隔离的 Mock 后端、Vite 和无界面 Chrome/Edge，临时数据库与真实 QQ 邮箱数据完全分离。
+- 端到端覆盖“收件箱搜索与清除 → 打开邮件 → 启动处理 → 编辑并批准发送 → 查看执行轨迹 → 查询空闲时段并回填新建日程”流程，并断言浏览器控制台、网络失败和 HTTP 4xx/5xx 为空。
+- 为导航、搜索、运行、审批草稿和空闲时段控件增加稳定的测试属性；Vite 代理支持通过 `VITE_API_TARGET` 指向隔离后端，日常开发仍默认使用 8000 端口。
+- 页面声明空 favicon，消除浏览器自动请求 `/favicon.ico` 产生的 404。测试截图输出到 `frontend/test-results/`，该目录已加入 Git 忽略。
+
+### 验证
+
+- `npm.cmd run test:e2e`：完整浏览器交互通过，生成审批页和空闲时段回填截图；测试退出后 8011、5174、9223 端口均已释放。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过，生产构建转换 28 个模块。
+- `uv run pytest -q -p no:cacheprovider --basetemp=data/pytest-e2e-fix`：108 项全部通过。
+
+## 2026-09-28：拆分账户与日历页面组件
+
+- 将账户页拆为 `AccountDetails`、`ConnectedAccount` 和 `BindAccount`，把连接状态展示与绑定表单状态分开维护。
+- 将日历页拆为月历、选中日期项目、空闲时段查询、待审批操作、新建申请和已批准日程组件；空闲查询状态与日程编辑状态下沉到对应组件，顶层只负责数据编排和新建表单的时段回填。
+- 保留端到端测试使用的稳定选择器与所有原有交互。`CalendarPanel.tsx` 最长单行由 2123 降至 299 字符，`AccountPanel.tsx` 由 844 降至 108 字符。
+
+### 验证
+
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过。
+- `npm.cmd run test:e2e`：收件箱、审批发送、执行轨迹和空闲时段回填完整流程通过，浏览器控制台和网络请求无错误。
+
+## 2026-09-29：DeepSeek 调用失败安全回退
+
+- 用当前本机配置发送不含真实邮件的合成诊断请求：`GET /models` 返回 200，包含 `deepseek-flash`；同参数的 Chat Completions 返回 200 且包含正文。由此排除 API Key、模型名、基础网络和 `thinking=disabled` 整体不可用。
+- 修复 DeepSeek 第一次外部异常就直接让 `POST /api/runs` 返回 502 的问题。网络超时、429 和服务端错误现在重试一次；持续失败、4xx、异常结构、空内容或内容过滤统一改用本地安全模板并继续进入审批中心。
+- 回退警告区分 API Key 无效、余额不足、无模型权限、模型不存在、限流、网络问题、异常响应和内容过滤；警告不包含 Key、邮件正文或上游原始响应。后端日志只记录同一脱敏类别。
+- 新增 429 重试与回退测试，并更新异常响应测试，确保本地模板始终可用且不会泄露 Key。
+
+### 验证
+
+- DeepSeek 合成请求：模型列表与 Chat Completions 均返回 200。
+- `uv run pytest -q -p no:cacheprovider --basetemp=data/pytest-deepseek-final`：109 项全部通过。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过。
+
+## 2026-09-29：QQ 邮箱连接诊断与恢复
+
+- 对 `imap.qq.com:993` 和 `smtp.qq.com:465` 分别执行无凭据 DNS、TCP、TLS 检测，两者均成功建立 TLS 1.3 连接。
+- 定位页面“连接连接失败”的直接原因：后端从受限运行环境访问 IMAP 时触发 `PermissionError (errno 13)`；允许后端网络访问后，当前已保存账号的 IMAP 与 SMTP 登录及 NOOP 检查均成功。
+- 连接测试改为分阶段报告 IMAP/SMTP，并区分认证失败、DNS 失败、超时、TLS 失败与普通连接错误；增加 15 秒连接超时，避免请求无限等待。日志只记录阶段、异常类型和 errno，不记录邮箱地址、授权码或服务端原始文本。
+- 成功响应增加 `imap=true`、`smtp=true`，测试仍只执行登录和 NOOP，不发送测试邮件。
+
+### 验证
+
+- 真实连接测试：`POST /api/mail/account/test` 返回 `200 {"ok":true,"provider":"qq","imap":true,"smtp":true}`。
+- `uv run pytest -q`：111 项全部通过。
+- 前端 `http://127.0.0.1:5173` 返回 200，后端健康检查返回 `ok`。
+
+## 2026-09-30：默认草稿应用记忆偏好
+
+- Mock 草稿不再忽略已经召回的记忆。已确认的强相关记忆和用户通用偏好可以改变正式/口语语气，并在来信包含日期时按偏好引用该日期；不会凭空生成截止日期。
+- 候选记忆、未分类的旧记忆和程序安全规则不会进入草稿，记忆原文与内部标记也不会附加到邮件正文。
+- `DraftResult`、运行状态和草稿节点轨迹增加 `applied_memory_ids`。执行轨迹会明确显示草稿实际应用了几条记忆；DeepSeek 正常生成和本地安全回退使用相同的记录语义。
+- 新增 API 级前后对照测试：同一封模拟邮件在 `mem-001` 启用时生成正式草稿并记录该记忆，停用后显式重新处理恢复普通模板且应用数为 0。
+
+### 验证
+
+- `uv run pytest -q`：114 项全部通过。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过。
+- 隔离体验实例使用 Mock 模型和独立 SQLite 数据库启动于 `http://127.0.0.1:5174`，前端返回 200、后端健康检查返回 `ok`，初始运行数为 0，不连接真实 QQ 或 DeepSeek。
+- 浏览器端到端脚本本轮卡在页面等待且未生成新截图，因此不计为通过；API 级真实请求对照覆盖了本次改动的核心行为。
+
+## 2026-09-30：明确待办与截止时间提取
+
+- 在分类后新增 `extract_tasks` 工作流节点。仅从含“请、需要、麻烦、务必、please”等明确请求的句子提取任务；“请勿回复、无需处理”等否定表达和普通状态通知不生成待办。
+- 每项待办保存任务标题、邮件原始截止文字、可解析的 ISO 日期、来源和状态。支持年月日、今天/明天/后天以及本周/下周星期表达；无法确定的时间保持为空，不臆测日期或具体时刻。
+- 审批页在草稿前显示“邮件中的明确待办”，执行轨迹增加“提取待办与截止时间”节点和邮件待办汇总，便于用户在发送前核对。
+- 示例邮件“请回复本周项目进度，并确认周五前能否提交演示版本”会提取两项待办；第二项保留“周五前”，并按邮件接收时间或当前时区规范化日期。
+
+### 验证
+
+- `uv run pytest -q`：117 项全部通过，包含明确请求、否定表达、信息通知、星期截止日期、绝对日期和 API 审批载荷测试。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过；UI 冒烟覆盖审批页待办、截止标签和轨迹节点说明。
+- 隔离 Mock 演示后端与前端继续运行在 `http://127.0.0.1:5174`，使用新的独立 SQLite 数据库，不连接真实邮箱或 DeepSeek。
+
+## 2026-09-30：可解释邮件优先级
+
+- 新增 `assess_priority` 工作流节点与低、普通、高、紧急四级优先级。普通通知默认为低，普通回复默认为普通；高风险、明确紧急措辞和临近/到期截止日期只允许向上提升。
+- 已确认且属于“强相关”或“通用偏好”的记忆可通过“优先处理、视为紧急”等明确表达提升优先级；候选记忆、无关记忆和系统背景规则不能影响优先级。记忆提升不会改变分类、风险等级或审批路径。
+- 审批页同时展示优先级、风险等级和中文依据；轨迹页增加“评估邮件优先级”节点、优先级徽标和依据汇总。
+- 无须回复的邮件同样经过优先级评估并记录为低优先级，但不会因此进入草稿或审批路径。
+
+### 验证
+
+- `uv run pytest -q`：123 项全部通过，覆盖临近截止、到期、紧急措辞、高风险、相关记忆提升、背景规则隔离和通知低优先级。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过；UI 冒烟覆盖高优先级徽标、中文依据和轨迹说明。
+- 隔离体验实例继续使用 `http://127.0.0.1:5174`，已切换到新的空数据库，不连接真实邮箱或 DeepSeek。
+
+## 2026-09-30：结构化处理计划与工具注册表
+
+- 新增工具注册表，统一描述记忆检索、安全规则、日程检测、草稿生成、人工审批、邮件发送和审计记录，并标注读取、计算、本地写入或外部写入效果。
+- 分类完成后生成结构化处理计划。普通回复选择 6 步工具链；高风险邮件选择 4 步人工处理链并排除自动草稿；通知和忽略邮件只记录审计结果。
+- 外部发信工具强制声明需要人工批准，并校验它位于人工审批步骤之后。计划本身不执行外部写入，实际发送仍由既有 HITL 审批节点控制。
+- 如果已确认的程序记忆把普通邮件升级为高风险，工作流同步修订计划，移除自动草稿并在轨迹中记录“修订处理计划”。
+- 审批页显示用户可读的计划步骤、动作与原因；轨迹页同时显示内部工具标识，便于核对系统为什么选择这些能力。
+
+### 验证
+
+- `uv run pytest -q`：129 项全部通过，覆盖四类计划、工具注册、外部写入审批顺序、计划传播，以及记忆触发风险升级后的计划修订。
+- `npm.cmd run typecheck`、`npm.cmd run test:ui`、`npm.cmd run build`：全部通过；生产构建转换 28 个模块。

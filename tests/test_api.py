@@ -42,6 +42,25 @@ def test_start_draft_run_creates_pending_approval(tmp_path):
     assert response.json()["status"] == "pending_approval"
     assert response.json()["classification"] == "DRAFT"
     assert approvals.json()[0]["thread_id"] == "api-draft"
+    assert [task["title"] for task in response.json()["state"]["detected_tasks"]] == [
+        "回复本周项目进度",
+        "确认周五前能否提交演示版本",
+    ]
+    assert approvals.json()[0]["request"]["detected_tasks"][1]["due_text"] == "周五前"
+    assert response.json()["state"]["priority"] in {"normal", "high", "urgent"}
+    assert approvals.json()[0]["request"]["priority"] == response.json()["state"]["priority"]
+    assert approvals.json()[0]["request"]["priority_reasons"]
+    plan = response.json()["state"]["plan"]
+    assert [step["tool"] for step in plan["steps"]] == [
+        "memory.search",
+        "policy.check",
+        "calendar.detect",
+        "model.draft",
+        "approval.request",
+        "mail.send",
+    ]
+    assert plan["steps"][-1]["requires_approval"] is True
+    assert approvals.json()[0]["request"]["plan"] == plan
 
 
 def test_approve_edited_draft_and_create_candidate_memory(tmp_path):
@@ -153,7 +172,11 @@ def test_duplicate_start_is_idempotent_per_thread_and_email(tmp_path):
         approvals = client.get("/api/approvals").json()
         runs = client.get("/api/runs").json()
 
-    assert first.status_code == same_thread.status_code == same_email.status_code == 201
+    assert first.status_code == 201
+    assert same_thread.status_code == same_email.status_code == 200
+    assert first.json()["reused"] is False
+    assert same_thread.json()["reused"] is True
+    assert same_email.json()["reused"] is True
     assert same_thread.json()["thread_id"] == first.json()["thread_id"]
     assert same_email.json()["thread_id"] == first.json()["thread_id"]
     assert len(approvals) == 1
@@ -162,21 +185,38 @@ def test_duplicate_start_is_idempotent_per_thread_and_email(tmp_path):
 
 def test_completed_email_requires_explicit_reprocess(tmp_path):
     with _client(tmp_path) as client:
-        first = client.post(
+        first_response = client.post(
             "/api/runs",
             json={"email_id": "mock-002", "thread_id": "completed-first"},
-        ).json()
-        reused = client.post(
+        )
+        reused_response = client.post(
             "/api/runs",
             json={"email_id": "mock-002", "thread_id": "ignored-new-id"},
-        ).json()
-        reprocessed = client.post(
+        )
+        reprocessed_response = client.post(
             "/api/runs",
             json={"email_id": "mock-002", "reprocess": True},
-        ).json()
+        )
 
+    first = first_response.json()
+    reused = reused_response.json()
+    reprocessed = reprocessed_response.json()
+    assert (first_response.status_code, reused_response.status_code, reprocessed_response.status_code) == (201, 200, 201)
+    assert (first["reused"], reused["reused"], reprocessed["reused"]) == (False, True, False)
     assert reused["thread_id"] == first["thread_id"]
     assert reprocessed["thread_id"] != first["thread_id"]
+
+
+def test_explicit_reprocess_is_blocked_while_approval_is_pending(tmp_path):
+    with _client(tmp_path) as client:
+        first = client.post("/api/runs", json={"email_id": "mock-001"})
+        blocked = client.post("/api/runs", json={"email_id": "mock-001", "reprocess": True})
+        runs = client.get("/api/runs").json()
+
+    assert first.status_code == 201
+    assert blocked.status_code == 409
+    assert "待审批" in blocked.json()["detail"]
+    assert len(runs) == 1
 
 
 def test_thread_id_cannot_be_reused_for_another_email(tmp_path):

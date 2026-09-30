@@ -48,10 +48,39 @@ export interface TraceEvent {
   [key: string]: unknown;
 }
 
+export interface DetectedTask {
+  task_id: string;
+  title: string;
+  due_text?: string | null;
+  due_at?: string | null;
+  source: "email_explicit_request";
+  status: "open";
+}
+
+export interface PlanStep {
+  order: number;
+  tool: string;
+  tool_label: string;
+  action: string;
+  reason: string;
+  effect: "read" | "compute" | "human_gate" | "external_write" | "local_write";
+  requires_approval: boolean;
+  status: "planned";
+}
+
+export interface ActionPlan {
+  goal: string;
+  classification: string;
+  task_count: number;
+  steps: PlanStep[];
+}
+
 export interface AgentState {
   thread_id: string;
   classification?: "IGNORE" | "NOTIFY" | "DRAFT" | "ESCALATE";
   risk_level?: "low" | "medium" | "high";
+  priority?: "low" | "normal" | "high" | "urgent";
+  priority_reasons?: Array<{ code: string; label: string; source_memory_id?: string | null }>;
   draft?: string;
   execution_result?: {
     executed: boolean;
@@ -59,10 +88,13 @@ export interface AgentState {
     message_id?: string | null;
   };
   trace_events?: TraceEvent[];
+  detected_tasks?: DetectedTask[];
+  plan?: ActionPlan;
   [key: string]: unknown;
 }
 
 export interface AgentRun {
+  reused?: boolean;
   thread_id: string;
   email_id: string;
   status: string;
@@ -81,6 +113,8 @@ export interface ApprovalTask {
   request: {
     action: string;
     risk_level: string;
+    priority?: "low" | "normal" | "high" | "urgent";
+    priority_reasons?: Array<{ code: string; label: string; source_memory_id?: string | null }>;
     reason_codes: string[];
     payload: {
       to: string;
@@ -103,10 +137,12 @@ export interface ApprovalTask {
       source_type: string;
       source_id: string;
       status?: string;
-      evidence_group?: "relevant" | "background_rule";
+      evidence_group?: "relevant" | "general_preference" | "background_rule";
       match_reason?: "same_contact" | "related_topic" | "general_preference" | "background_rule";
       contact_match?: boolean;
     }>;
+    detected_tasks?: DetectedTask[];
+    plan?: ActionPlan;
   };
 }
 

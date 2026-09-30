@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -126,6 +127,26 @@ def test_calendar_free_slots_api_is_read_only(tmp_path):
 
     assert response.status_code == 200
     assert response.json()[0]["start_at"] == "2026-09-25T14:00:00+08:00"
+
+
+@pytest.mark.parametrize(
+    ("duration_minutes", "expected_status"),
+    [(15, 200), (480, 200), (14, 422), (481, 422)],
+)
+def test_calendar_free_slots_duration_boundaries(
+    tmp_path, duration_minutes, expected_status
+):
+    with TestClient(create_app(tmp_path / f"calendar-{duration_minutes}.sqlite3")) as client:
+        response = client.get(
+            "/api/calendar/free-slots",
+            params={
+                "start": "2026-09-25T08:00:00+08:00",
+                "end": "2026-09-26T08:00:00+08:00",
+                "duration_minutes": duration_minutes,
+            },
+        )
+
+    assert response.status_code == expected_status
 
 
 def test_calendar_update_requires_approval(tmp_path):

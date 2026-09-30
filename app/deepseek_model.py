@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable
 
 import httpx
 
 from app.mock_model import MockModel
 from app.schemas import DraftResult
+
+
+logger = logging.getLogger(__name__)
 
 
 class ModelProviderError(RuntimeError):
@@ -37,11 +41,17 @@ class DeepSeekModel(MockModel):
     def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
         """结合发件人、邮件内容和可见记忆生成可直接发送的正文。"""
 
-        memory_text = "\n".join(
+        relevant_memory_text = "\n".join(
             f"- {item.get('content', '')}"
             for item in memories
-            if item.get("content") and item.get("evidence_group") != "background_rule"
+            if item.get("content") and item.get("evidence_group") == "relevant"
         ) or "- 暂无强相关偏好"
+        general_preference_text = "\n".join(
+            f"- {item.get('content', '')}"
+            for item in memories
+            if item.get("content")
+            and item.get("evidence_group") == "general_preference"
+        ) or "- 暂无通用偏好"
         rule_text = "\n".join(
             f"- {item.get('content', '')}"
             for item in memories
@@ -55,10 +65,12 @@ class DeepSeekModel(MockModel):
             f"发件人：{sender}\n"
             f"主题：{email.get('subject', '')}\n"
             f"正文：\n{email.get('body', '')}\n\n"
-            f"强相关用户偏好：\n{memory_text}\n\n"
+            f"与本次邮件强相关的记忆：\n{relevant_memory_text}\n\n"
+            f"用户明确设置的通用偏好：\n{general_preference_text}\n\n"
             f"系统背景规则（不得降低安全等级）：\n{rule_text}"
         )
-        for _attempt in range(2):
+        warning = "DeepSeek 返回异常响应"
+        for attempt in range(2):
             try:
                 response = self._post(
                     f"{self.base_url}/chat/completions",
@@ -88,18 +100,65 @@ class DeepSeekModel(MockModel):
                 response.raise_for_status()
                 payload = response.json()
                 content = payload["choices"][0]["message"]["content"]
-            except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-                raise ModelProviderError(
-                    "DeepSeek 草稿生成失败，请检查 API Key、余额、模型名称和网络连接。"
-                ) from exc
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code
+                warning = self._http_failure_warning(status)
+                if attempt == 0 and status in {408, 409, 425, 429, 500, 502, 503, 504}:
+                    continue
+                return self._safe_fallback(email, memories, warning)
+            except httpx.RequestError:
+                warning = "DeepSeek 网络连接或请求超时"
+                if attempt == 0:
+                    continue
+                return self._safe_fallback(email, memories, warning)
+            except (KeyError, IndexError, TypeError, ValueError):
+                warning = "DeepSeek 返回了无法解析的响应"
+                if attempt == 0:
+                    continue
+                return self._safe_fallback(email, memories, warning)
             if isinstance(content, str) and content.strip():
-                return DraftResult(body=content.strip(), provider="deepseek")
+                return DraftResult(
+                    body=content.strip(),
+                    provider="deepseek",
+                    applied_memory_ids=[
+                        str(item["memory_id"])
+                        for item in memories
+                        if item.get("memory_id")
+                        and item.get("content")
+                        and item.get("evidence_group")
+                        in {"relevant", "general_preference"}
+                    ],
+                )
+            warning = "DeepSeek 返回空草稿或内容被过滤"
 
+        return self._safe_fallback(email, memories, warning)
+
+    @staticmethod
+    def _http_failure_warning(status: int) -> str:
+        reasons = {
+            400: "请求内容或参数被拒绝",
+            401: "API Key 无效",
+            402: "账户余额不足",
+            403: "当前账户无权使用该模型",
+            404: "模型或接口不存在",
+            429: "请求过于频繁",
+        }
+        reason = reasons.get(status, "服务暂时不可用" if status >= 500 else "请求失败")
+        return f"DeepSeek {reason}（HTTP {status}）"
+
+    def _safe_fallback(
+        self,
+        email: dict[str, Any],
+        memories: list[dict[str, Any]],
+        warning: str,
+    ) -> DraftResult:
+        logger.warning("DeepSeek draft fallback: %s", warning)
         fallback = super().draft(email, memories)
         return DraftResult(
             body=fallback.body,
             provider="mock",
-            warning="DeepSeek 连续两次返回空草稿，已改用本地安全模板，请在审批中心检查并修改。",
+            warning=f"{warning}，已改用本地安全模板，请在审批中心检查并修改。",
+            applied_memory_ids=fallback.applied_memory_ids,
         )
 
     def safe_configuration(self) -> dict[str, str]:

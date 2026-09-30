@@ -33,7 +33,7 @@ export default function MailDetailPanel({
       <div className="message-body">{selectedMessage.body}</div>
       {(selectedMessage.attachments?.length ?? 0) > 0 && <div className="reason-row">{selectedMessage.attachments?.map((item) => <Badge key={item.filename}>附件：{item.filename} · {item.size} B</Badge>)}</div>}
       <p className="action-hint">下一步会分析邮件并生成草稿，但不会直接发送。</p>
-      <button className="primary wide" disabled={busy} onClick={() => void onStart()}>{busy ? "正在分析并生成草稿…" : actionLabel}</button>
+      <button data-testid="start-run" className="primary wide" disabled={busy} onClick={() => void onStart()}>{busy ? "正在分析并生成草稿…" : actionLabel}</button>
     </>}
   </section>;
 }

@@ -11,6 +11,13 @@ const riskLabels: Record<string, string> = {
   high: "高风险",
 };
 
+const priorityLabels: Record<string, string> = {
+  low: "低优先级",
+  normal: "普通优先级",
+  high: "高优先级",
+  urgent: "紧急",
+};
+
 const statusLabels: Record<string, string> = {
   connected: "已连接",
   idle: "尚未同步",
@@ -39,6 +46,10 @@ const reasonLabels: Record<string, string> = {
 const nodeLabels: Record<string, string> = {
   parse_email: "解析邮件",
   triage_email: "判断处理方式",
+  extract_tasks: "提取待办与截止时间",
+  plan_actions: "制定处理计划",
+  revise_plan: "修订处理计划",
+  assess_priority: "评估邮件优先级",
   retrieve_memory: "查找相关记忆",
   apply_memory_rules: "应用安全规则",
   suggest_calendar: "识别日程建议",
@@ -55,6 +66,7 @@ function translated(map: Record<string, string>, value?: string | null, fallback
 
 export const classificationLabel = (value?: string | null) => translated(classificationLabels, value);
 export const riskLabel = (value?: string | null) => translated(riskLabels, value);
+export const priorityLabel = (value?: string | null) => translated(priorityLabels, value);
 export const statusLabel = (value?: string | null) => translated(statusLabels, value);
 export const reasonLabel = (value?: string | null) => translated(reasonLabels, value);
 export const nodeLabel = (value?: string | null) => translated(nodeLabels, value);

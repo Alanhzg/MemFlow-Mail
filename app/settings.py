@@ -2,8 +2,11 @@
 
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEFAULT_MEMORY_MIN_SCORE = 1.25
 
 
 class Settings(BaseSettings):
@@ -23,6 +26,7 @@ class Settings(BaseSettings):
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
     deepseek_timeout_seconds: float = 45
+    memory_min_score: float = Field(default=DEFAULT_MEMORY_MIN_SCORE, ge=0, le=2)
 
     def cors_origin_list(self) -> list[str]:
         """将逗号分隔的前端地址转换为 CORS 白名单。"""

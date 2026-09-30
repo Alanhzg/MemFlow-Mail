@@ -11,9 +11,13 @@ from langgraph.types import interrupt
 
 from app.mock_data import MOCK_MEMORIES
 from app.mock_model import MockModel
+from app.risk import has_high_risk_content
 from app.providers.mail import MailProvider, MockMailProvider
+from app.priority import assess_email_priority
 from app.schemas import ApprovalDecision
 from app.state import MailAgentState
+from app.tasks import extract_email_tasks
+from app.tool_registry import build_action_plan, validate_action_plan
 
 
 def _event(node: str, **details: Any) -> list[dict[str, Any]]:
@@ -48,6 +52,44 @@ def make_triage_email(model: MockModel):
     return triage_email
 
 
+def extract_tasks(state: MailAgentState) -> dict[str, Any]:
+    tasks = extract_email_tasks(state["email"])
+    return {
+        "detected_tasks": tasks,
+        "trace_events": _event(
+            "extract_tasks",
+            task_count=len(tasks),
+            due_count=sum(1 for task in tasks if task.get("due_text")),
+        ),
+    }
+
+
+def plan_actions(state: MailAgentState) -> dict[str, Any]:
+    plan = build_action_plan(dict(state))
+    validate_action_plan(plan)
+    return {
+        "plan": plan,
+        "trace_events": _event(
+            "plan_actions",
+            goal=plan["goal"],
+            tool_ids=[step["tool"] for step in plan["steps"]],
+            step_count=len(plan["steps"]),
+        ),
+    }
+
+
+def assess_priority(state: MailAgentState) -> dict[str, Any]:
+    result = assess_email_priority(dict(state))
+    return {
+        **result,
+        "trace_events": _event(
+            "assess_priority",
+            priority=result["priority"],
+            reason_codes=[item["code"] for item in result["priority_reasons"]],
+        ),
+    }
+
+
 def make_retrieve_memory(
     memory_reader: Callable[
         [str, str | None, dict[str, Any]], list[dict[str, Any]]
@@ -78,16 +120,16 @@ def apply_memory_rules(state: MailAgentState) -> dict[str, Any]:
     """消费受支持的程序规则；规则只允许提高风险，不能绕过模型安全底线。"""
 
     text = f"{state['email'].get('subject', '')} {state['email'].get('body', '')}".lower()
-    sensitive_words = (
-        "payment", "invoice", "contract", "bank account", "account number",
-        "wire transfer", "transfer funds", "付款", "收款", "合同", "账号", "转账",
-    )
+    sensitive_content = has_high_risk_content(
+        str(state["email"].get("subject", "")),
+        str(state["email"].get("body", "")),
+    ) or "收款" in text
     applied = []
     for memory in state.get("retrieved_memories", []):
         rule_code = memory.get("structured_value", {}).get("rule_code")
         if (
             rule_code == "SENSITIVE_ACTION_REQUIRES_REVIEW"
-            and any(word in text for word in sensitive_words)
+            and sensitive_content
         ):
             applied.append(
                 {
@@ -97,17 +139,31 @@ def apply_memory_rules(state: MailAgentState) -> dict[str, Any]:
                 }
             )
 
+    elevated = bool(applied and state.get("classification") != "ESCALATE")
+    events = _event(
+        "apply_memory_rules",
+        rule_codes=[item["rule_code"] for item in applied],
+        elevated=elevated,
+    )
     update: dict[str, Any] = {
         "applied_rules": applied,
-        "trace_events": _event(
-            "apply_memory_rules",
-            rule_codes=[item["rule_code"] for item in applied],
-            elevated=bool(applied and state.get("classification") != "ESCALATE"),
-        ),
+        "trace_events": events,
     }
     if applied:
         update["classification"] = "ESCALATE"
         update["risk_level"] = "high"
+    if elevated:
+        revised_plan = build_action_plan(
+            {**dict(state), "classification": "ESCALATE", "risk_level": "high"}
+        )
+        validate_action_plan(revised_plan)
+        update["plan"] = revised_plan
+        update["trace_events"] = events + _event(
+            "revise_plan",
+            reason="memory_rule_elevated_risk",
+            tool_ids=[step["tool"] for step in revised_plan["steps"]],
+            step_count=len(revised_plan["steps"]),
+        )
     return update
 
 
@@ -213,11 +269,13 @@ def make_draft_reply(model: MockModel):
             "draft_metadata": {
                 "provider": result.provider,
                 "warning": result.warning,
+                "applied_memory_ids": result.applied_memory_ids,
             },
             "trace_events": _event(
                 "draft_reply",
                 provider=result.provider,
                 warning=result.warning,
+                applied_memory_ids=result.applied_memory_ids,
             ),
         }
 
@@ -266,6 +324,10 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
             }
             for item in state.get("retrieved_memories", [])
         ],
+        "detected_tasks": state.get("detected_tasks", []),
+        "priority": state.get("priority", "normal"),
+        "priority_reasons": state.get("priority_reasons", []),
+        "plan": state.get("plan", {}),
         "draft_warning": state.get("draft_metadata", {}).get("warning"),
     }
     raw_decision = interrupt(request)

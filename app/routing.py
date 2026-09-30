@@ -9,8 +9,8 @@ def route_after_triage(state: MailAgentState) -> str:
     routes = {
         "DRAFT": "retrieve_memory",
         "ESCALATE": "retrieve_memory",
-        "IGNORE": "update_memory",
-        "NOTIFY": "update_memory",
+        "IGNORE": "assess_priority",
+        "NOTIFY": "assess_priority",
     }
     classification = state.get("classification")
     try:
@@ -20,11 +20,13 @@ def route_after_triage(state: MailAgentState) -> str:
 
 
 def route_after_memory_rules(state: MailAgentState) -> str:
-    """规则只能维持或提高风险；检索后再次选择草稿或人工处理路径。"""
+    """优先级评估后按分类继续处理；优先级本身不绕过安全路由。"""
 
     routes = {
         "DRAFT": "suggest_calendar",
         "ESCALATE": "review_action",
+        "IGNORE": "update_memory",
+        "NOTIFY": "update_memory",
     }
     classification = state.get("classification")
     try:

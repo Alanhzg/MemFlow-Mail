@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from email.message import EmailMessage
+import imaplib
+import socket
 from typing import Any
 
 import pytest
@@ -202,7 +204,10 @@ def test_connection_check_does_not_change_last_sync_time(tmp_path):
 
         assert result["ok"] is True
         assert account is not None
-        assert service.repository.get_sync_state(account["account_id"]) is None
+        state = service.repository.get_sync_state(account["account_id"])
+        assert state is not None
+        assert state["status"] == "idle"
+        assert state["last_synced_at"] is None
 
 def test_failed_connection_does_not_save_credentials(tmp_path):
     with MailWorkflowService(
@@ -299,3 +304,49 @@ def test_qq_connection_test_does_not_send_and_reply_keeps_thread_headers():
     assert sent["In-Reply-To"] == "<original@example.com>"
     assert sent["References"] == "<root@example.com> <original@example.com>"
     assert sent["Message-ID"]
+
+
+def test_qq_connection_reports_imap_authentication_failure():
+    class RejectingIMAP(FakeIMAP):
+        def login(self, email_address: str, authorization_code: str) -> None:
+            del email_address, authorization_code
+            raise imaplib.IMAP4.error("server detail must not be exposed")
+
+    provider = QQMailProvider(
+        email_address="student@qq.com",
+        authorization_code="client-code",
+        imap_factory=RejectingIMAP,
+        smtp_factory=FakeSMTP,
+    )
+
+    with pytest.raises(MailProviderError) as raised:
+        provider.test_connection()
+
+    assert raised.value.code == "authentication_failed"
+    assert str(raised.value) == (
+        "QQ邮箱 IMAP 认证失败，请重新生成授权码，并确认 IMAP/SMTP 服务已开启。"
+    )
+    assert "server detail" not in str(raised.value)
+
+
+def test_qq_connection_reports_smtp_timeout_after_imap_succeeds():
+    class TimeoutSMTP(FakeSMTP):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            del args, kwargs
+            raise socket.timeout("secret server detail")
+
+    provider = QQMailProvider(
+        email_address="student@qq.com",
+        authorization_code="client-code",
+        imap_factory=FakeIMAP,
+        smtp_factory=TimeoutSMTP,
+    )
+
+    with pytest.raises(MailProviderError) as raised:
+        provider.test_connection()
+
+    assert raised.value.code == "connection_timeout"
+    assert str(raised.value) == (
+        "QQ邮箱 SMTP 连接超时，请检查网络或代理设置后重试。"
+    )
+    assert "secret server detail" not in str(raised.value)

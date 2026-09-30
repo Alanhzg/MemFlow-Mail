@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import { approvalDecision } from "./drafts";
 import PageGuide from "./components/PageGuide";
 import AccountPanel, { type ConnectionFeedback } from "./pages/AccountPanel";
 import ApprovalList from "./pages/ApprovalList";
@@ -120,7 +121,8 @@ export default function App() {
       setSelectedRunId(run.thread_id);
       await refresh();
       const draftMetadata = run.state.draft_metadata as { warning?: string } | undefined;
-      if (draftMetadata?.warning) setNotice(draftMetadata.warning);
+      if (run.reused) setNotice(run.status === "pending_approval" ? "已有待审批任务，已打开原任务。" : "已打开这封邮件的现有处理结果。");
+      else if (draftMetadata?.warning) setNotice(draftMetadata.warning);
       setPage(run.status === "pending_approval" ? "approvals" : "trace");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "启动失败");
@@ -132,12 +134,7 @@ export default function App() {
   async function decide(task: ApprovalTask, approved: boolean, draft: string, feedback: string) {
     setBusy(true);
     try {
-      const original = task.request.payload.body ?? "";
-      await api.decide(task.thread_id, {
-        decision: approved ? "approve" : "reject",
-        ...(approved && draft !== original ? { edited_draft: draft } : {}),
-        ...(feedback ? { feedback } : {}),
-      });
+      await api.decide(task.thread_id, approvalDecision(task, approved, draft, feedback));
       setSelectedRunId(task.thread_id);
       await refresh();
       setPage("trace");
@@ -259,7 +256,7 @@ export default function App() {
         </div>
         <nav>
           {navigation.map((item) => (
-            <button key={item.id} className={page === item.id ? "nav-active" : ""} onClick={() => setPage(item.id)}>
+            <button key={item.id} data-page={item.id} className={page === item.id ? "nav-active" : ""} onClick={() => setPage(item.id)}>
               <span>{item.label}</span><small>{item.hint}</small>
               {item.id === "approvals" && approvals.length > 0 && <b>{approvals.length}</b>}
               {item.id === "calendar" && calendarApprovals.length > 0 && <b>{calendarApprovals.length}</b>}
@@ -288,6 +285,7 @@ export default function App() {
             approvals={calendarApprovals}
             events={calendarEvents}
             busy={busy}
+            onFindFreeSlots={api.calendarFreeSlots}
             onPropose={(action, event, eventId) =>
               runAction(() => api.proposeCalendar(action, event, eventId), "日程操作已提交审批", "日程操作失败")
             }

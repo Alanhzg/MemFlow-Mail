@@ -16,6 +16,10 @@ class MailAgentState(TypedDict, total=False):
     email: dict[str, Any]
     classification: str
     risk_level: str
+    priority: str
+    priority_reasons: list[dict[str, Any]]
+    detected_tasks: list[dict[str, Any]]
+    plan: dict[str, Any]
     retrieved_memories: list[dict[str, Any]]
     applied_rules: list[dict[str, Any]]
     draft: str
