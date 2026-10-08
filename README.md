@@ -24,18 +24,13 @@ MemFlow Mail 使用 FastAPI、React 和 LangGraph，把邮件同步、分类、�
 
 ![MemFlow Mail 审批中心](docs/assets/approval.png)
 
-<details>
-<summary><strong>查看更多界面：日历与执行轨迹</strong></summary>
-
-#### 日历
+### 日历
 
 ![MemFlow Mail 日历](docs/assets/calendar.png)
 
-#### 执行轨迹
+### 执行轨迹
 
 ![MemFlow Mail 执行轨迹](docs/assets/trace.png)
-
-</details>
 
 ## 当前能力
 
@@ -93,19 +88,26 @@ MemFlow Mail 使用 FastAPI、React 和 LangGraph，把邮件同步、分类、�
 ## 工作流程
 
 ```mermaid
-flowchart LR
-    A[同步或选择邮件] --> B[解析与安全分类]
-    B --> C[提取待办和截止时间]
-    C --> D[制定工具计划]
-    D --> E[检索相关记忆]
-    E --> F[应用安全规则]
-    F --> G[评估优先级和日程]
-    G --> H[生成回复草稿]
-    H --> I{人工审批}
-    I -->|批准| J[发送邮件]
-    I -->|拒绝| K[停止发送]
-    J --> L[更新执行记录和候选记忆]
-    K --> L
+flowchart TB
+    A[接收邮件] --> B[理解与评估<br/>分类 · 待办 · 优先级]
+    B --> C[检索记忆<br/>生成回复或日程建议]
+    C --> D{人工审批}
+    D -->|批准| E[执行外部操作<br/>发送邮件或写入日历]
+    D -->|拒绝| F[停止外部操作]
+    E --> G[记录结果<br/>更新轨迹与候选记忆]
+    F --> G
+
+    classDef input fill:#eef5ff,stroke:#2563eb,color:#172033,stroke-width:1.5px;
+    classDef process fill:#f8fafc,stroke:#94a3b8,color:#172033;
+    classDef gate fill:#fff7e6,stroke:#d97706,color:#7c3f00,stroke-width:1.5px;
+    classDef success fill:#ecfdf5,stroke:#16a34a,color:#14532d;
+    classDef stop fill:#fff1f2,stroke:#e11d48,color:#881337;
+
+    class A input;
+    class B,C,G process;
+    class D gate;
+    class E success;
+    class F stop;
 ```
 
 ## 技术架构
@@ -292,21 +294,6 @@ DEVELOPMENT_LOG.md           按时间追加的开发日志
 - 不应将当前服务直接暴露为公共互联网服务。
 
 真实 QQ 联调需要用户在本机页面输入授权码。请勿将授权码、API Key、真实邮件正文或本地数据库提交到仓库。
-
-## 分支与提交约定
-
-- `main` 是当前完整版本和默认开发基线。
-- `feature/*` 是早期阶段开发分支，相关成果已经合入 `main`。
-- 提交信息使用 Conventional Commits 风格：
-  - `feat:` 新功能或明显的产品能力升级
-  - `fix:` 缺陷修复
-  - `docs:` 只修改文档
-  - `refactor:` 不改变外部行为的代码重构
-  - `test:` 测试相关修改
-  - `style:` 代码格式或纯视觉调整
-  - `chore:` 工程配置、依赖或维护任务
-
-GitHub 文件列表右侧显示的是"最后一次修改该文件或目录的提交信息"，因此同一页面上会同时看到多个不同的 `feat:` 或 `fix:`；它们不是多个正在运行的版本。
 
 ## 开发记录
 
