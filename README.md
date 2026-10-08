@@ -1,294 +1,228 @@
-# MemFlow Mail（第一版：可信邮件与日程工作台）
+# MemFlow Mail
 
-MemFlow Mail 是一个基于 LangGraph 的个人邮件智能体。当前第一版提供单 QQ 邮箱、
-FastAPI + React、HITL 审批、可选 DeepSeek 草稿、四层记忆和安全日程建议，
-并补齐分页搜索、中文状态、可解释执行轨迹、连接测试反馈和日历冲突提示。
-日程默认由可重复的本地 MockCalendar 执行，不连接真实第三方日历。
+> 一个本地优先、人工可控的个人邮件智能工作台。
 
-## 技术栈
+MemFlow Mail 使用 FastAPI、React 和 LangGraph，把邮件同步、分类、待办提取、草稿生成、长期记忆、人工审批、日程建议与执行审计放在同一个工作台中。任何对外发送和日历写入都必须经过人工确认。
 
-- Python 3.11+
-- FastAPI + Uvicorn
-- LangGraph + SQLite Checkpointer
-- SQLite 业务仓库
-- Pydantic / Pydantic Settings
-- tzdata（Windows 时区数据）
-- Python IMAP / SMTP / email
-- Cryptography Fernet 凭据加密
-- React 19 + TypeScript + Vite
-- Pytest + FastAPI TestClient
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![Version](https://img.shields.io/badge/version-0.6.0-2563EB)
+![Status](https://img.shields.io/badge/status-local%20prototype-475569)
 
-## 系统结构
+## 界面预览
 
-```text
-React + TypeScript
-        │ REST /api
-        ↓
-FastAPI Application
-        ↓
-MailWorkflowService
-   ├── MockMailProvider / QQMailProvider
-   ├── MockCalendarProvider
-   ├── LangGraph
-   │      └── SQLite Checkpointer
-   ├── Memory Retrieval / Update
-   ├── Calendar Suggestion / HITL
-   └── SQLiteRepository
-          ├── agent_runs / approval_tasks / memories
-          ├── mail_accounts / mail_sync_states
-          ├── mail_messages
-          └── calendar_approval_tasks / calendar_events
-```
+### 收件箱
+
+邮件列表与正文预览同屏，支持搜索、真实状态汇总和直接启动智能处理。
+
+![MemFlow Mail 收件箱](docs/assets/inbox.png)
+
+### 审批中心
+
+集中核对 AI 提取的待办、回复草稿、处理计划、原始邮件和记忆依据，再决定发送或拒绝。
+
+![MemFlow Mail 审批中心](docs/assets/approval.png)
+
+<details>
+<summary><strong>查看更多界面：日历与执行轨迹</strong></summary>
+
+#### 日历
+
+![MemFlow Mail 日历](docs/assets/calendar.png)
+
+#### 执行轨迹
+
+![MemFlow Mail 执行轨迹](docs/assets/trace.png)
+
+</details>
 
 ## 当前能力
 
-- 未绑定时浏览四类模拟邮件；
-- 绑定一个 QQ/foxmail 邮箱并执行无发送连接测试；
-- 按 IMAP UID 增量获取未读邮件；
-- 按账户、UID 和 Message-ID 去重；
-- 收件箱由后端分页返回，支持主题、发件人姓名和邮箱地址搜索及“加载更多”；
-- 解析中文主题、纯文本/HTML 正文、线程头和附件元数据；
-- 启动 LangGraph 邮件处理；
-- 输出 `IGNORE / NOTIFY / DRAFT / ESCALATE`；
-- 验证码、安全代码和一次性密码按 `NOTIFY` 处理，不生成草稿或发送审批；
-- 结合自动发件地址和邮件头识别系统推送；群发头、邮件列表头或正文明确说明“无需回复”时，普通内容按 `NOTIFY` 处理；付款请求、转账、合同或账号变更等敏感内容仍进入 `ESCALATE` 人工审核，社交账号、英文示例词和防诈骗提醒不会仅因单个词被升级；
-- 编辑、批准或拒绝回复草稿；
-- 从 SQLite 检查点恢复 HITL；
-- 用户修改或反馈形成候选记忆；
-- 四类记忆结构化区分：会话、语义、情景、程序；
-- 按用户、邮箱账户和联系人隔离并召回历史案例；带联系人的语义偏好只用于该联系人，强相关记忆需达到 `MEMFLOW_MEMORY_MIN_SCORE` 门槛，用户明确创建的通用偏好单独展示；
-- Mock 与 DeepSeek 草稿都会应用已确认的强相关记忆和通用偏好；本地模板支持正式/口语语气与来信中已有的日期表达，并在轨迹中记录实际应用的记忆，候选记忆和安全规则不会写入正文；
-- 从“请、需要、麻烦、务必、please”等明确请求中提取邮件待办，保留原始截止文字并在可确定时转换为日期；否定请求和普通通知不会生成待办，审批页与执行轨迹都可核对结果；
-- 将邮件评为低、普通、高或紧急优先级，并展示风险、紧急措辞、临近截止日期和相关记忆等具体依据；记忆只能提高优先级，不能降低风险或绕过审批；
-- 按分类生成结构化处理计划，并从注册表选择最小工具集合；审批页和执行轨迹显示每一步的动作、原因及工具标识，外部发信始终标记为必须人工批准；记忆规则把邮件升级为高风险时会同步修订计划并移除自动草稿步骤；
-- 重复反馈自动累积证据并提高候选偏好的置信度；
-- 明确新增、编辑、启用、停用和软删除长期记忆；
-- 审批草稿展示本次使用的记忆及其来源；
-- 从含明确日期和时间的邮件中提取日程建议；
-- 日程创建、修改和删除全部先进入独立 HITL 审批；
-- 日程审批前可修改标题和时间，批准后才由 CalendarProvider 执行；
-- 本地日程在 SQLite 中持久化，服务重启后仍可恢复；
-- 直接查询已有日程和空闲时段，不要求审批；
-- 月历同时标记已批准日程和待审批建议，并在具体日期提示待审批时间冲突；
-- 日程详情显示开始和结束时间；重叠日程会标红并在批准写入前被后端阻止；
-- 使用中文标签查看分类、风险、审批原因和状态；
-- 执行轨迹展示邮件主题、运行时间、路由原因、使用的记忆、关键节点与最终执行结果；
-- 邮箱连接页可执行无发送连接测试，并明确显示成功或失败反馈；
-- FastAPI 自动生成 OpenAPI 文档；
-- React 开发模式支持热更新；
-- React 生产构建可由 FastAPI 同源托管。
-- 授权码使用 Fernet 加密，密钥与数据库分离保存；
-- 解绑时删除凭据、同步状态和本地邮件副本；
-- 断网或认证失败时返回可理解且不包含凭据的错误。
-- 可选使用 DeepSeek 根据发件人、来信内容和记忆生成个性化草稿；
-- 安全分类始终保留确定性规则，不由外部模型降低高风险等级。
+### 邮件工作台
 
-## 目录结构
+- 绑定一个 QQ 或 Foxmail 邮箱，授权码在本地加密保存。
+- 分阶段测试 IMAP 与 SMTP 连接，不发送测试邮件。
+- 按 IMAP UID 增量同步未读邮件，并按账户、UID 和 Message-ID 去重。
+- 分页搜索主题、发件人姓名和邮箱地址。
+- 解析纯文本、HTML 正文、线程头和附件元数据。
+- 未绑定邮箱时自动使用 4 封 Mock 邮件，方便直接体验。
 
-```text
-app/
-├── main.py                    # FastAPI 入口、REST API 与错误脱敏边界
-├── api_schemas.py             # API 请求 Schema
-├── schemas.py                 # 工作流数据 Schema
-├── service.py                 # 工作流编排、Provider 与仓库装配
-├── demo.py / mock_data.py     # 本地演示与模拟邮件数据
-├── graph.py / routing.py      # LangGraph 构建与条件路由
-├── nodes.py / state.py        # 工作流节点与共享状态
-├── mock_model.py              # 确定性分类与本地草稿
-├── risk.py                    # 敏感意图与风险上下文规则
-├── tasks.py / priority.py     # 待办截止提取与可解释优先级
-├── tool_registry.py           # 工具注册表、处理计划与安全校验
-├── deepseek_model.py          # DeepSeek 个性化草稿
-├── settings.py                # 环境配置
-├── security.py                # 外部错误文本脱敏
-├── security_credentials.py    # 授权码 Fernet 加密
-├── providers/
-│   ├── mail.py                # MailProvider 与 Mock 实现
-│   ├── imap_smtp.py           # QQ IMAP/SMTP 与 MIME 解析
-│   └── calendar.py            # CalendarProvider 与 Mock 日历
-└── persistence/repository.py  # SQLite 业务数据与记忆检索
+### 邮件智能处理
 
-frontend/
-├── src/App.tsx                # 页面切换、数据加载与动作编排
-├── src/components/
-│   ├── Badge.tsx
-│   └── PageGuide.tsx
-├── src/pages/
-│   ├── AccountPanel.tsx
-│   ├── InboxPanel.tsx
-│   ├── MailDetailPanel.tsx
-│   ├── ApprovalList.tsx
-│   ├── CalendarPanel.tsx
-│   ├── MemoryPanel.tsx
-│   └── TracePanel.tsx
-├── src/api.ts / types.ts      # REST 封装与 TypeScript 类型
-├── src/styles.css             # 页面样式
-├── scripts/ui-smoke.mjs       # Vite SSR 组件冒烟测试
-├── scripts/ui-e2e.mjs         # 隔离 Mock 数据的 Chrome 端到端测试
-├── vite.config.ts
-└── package.json
+- 将邮件分类为 `IGNORE`、`NOTIFY`、`DRAFT` 或 `ESCALATE`。
+- 从明确请求中提取待办和截止时间，忽略否定请求与普通通知。
+- 评估低、普通、高、紧急四级优先级，并展示判断依据。
+- 根据分类生成结构化处理计划，从工具注册表选择最小工具集合。
+- 使用本地确定性模板或可选 DeepSeek 生成回复草稿。
+- DeepSeek 限流、超时、内容过滤或响应异常时，自动回退到本地安全草稿。
 
-docs/
-├── first_version_review.md / first_version_review_prompt.md
-├── second_version_review.md
-└── optimization_progress_review.md
+### 人工审批与安全边界
 
-scripts/
-└── evaluate_quality.py       # 脱敏样本与本地库质量评估
+- 所有邮件发送都必须经过 HITL 人工审批。
+- 支持在审批前编辑草稿、批准发送或拒绝发送。
+- 付款、账号、合同、转账等敏感邮件强制进入人工处理。
+- 验证码、一次性密码、群发和无需回复邮件不会误生成普通回复。
+- 安全分类使用确定性规则，外部模型不能降低风险等级或绕过审批。
+- LangGraph SQLite Checkpointer 支持服务重启后恢复待审批流程。
 
-tests/
-├── test_api.py                # FastAPI 接口测试
-├── test_security.py           # 凭据与错误输出安全边界
-└── ...                        # Graph、Provider、持久化与记忆测试
+### 长期记忆
+
+- 支持会话、语义、情景、程序四类记忆。
+- 记忆按用户、邮箱账户和联系人隔离。
+- 区分强相关记忆、通用偏好和系统背景规则。
+- 编辑草稿或提交反馈可形成候选记忆；重复证据会提高置信度。
+- 支持新增、编辑、启用、停用和软删除长期记忆。
+- 草稿和执行轨迹会说明实际使用了哪些记忆。
+
+### 日历与时间安排
+
+- 从包含明确日期和时间的邮件中识别日程建议。
+- 创建、修改和删除日程均先进入独立人工审批。
+- 月历同时展示已批准日程和待审批建议。
+- 检测时间冲突，并在写入前阻止重叠日程。
+- 支持查询 15-480 分钟的空闲时段并回填新建申请。
+- 当前使用本地 `MockCalendarProvider`，尚未连接第三方日历。
+
+### 可解释执行轨迹
+
+- 展示邮件路由原因、优先级、待办、记忆依据和最终结果。
+- 以真实执行节点为主时间线，工具计划默认折叠按需查看。
+- 保留完整结构化状态供开发调试，不展示模型隐藏思维链。
+
+## 工作流程
+
+```mermaid
+flowchart LR
+    A[同步或选择邮件] --> B[解析与安全分类]
+    B --> C[提取待办和截止时间]
+    C --> D[制定工具计划]
+    D --> E[检索相关记忆]
+    E --> F[应用安全规则]
+    F --> G[评估优先级和日程]
+    G --> H[生成回复草稿]
+    H --> I{人工审批}
+    I -->|批准| J[发送邮件]
+    I -->|拒绝| K[停止发送]
+    J --> L[更新执行记录和候选记忆]
+    K --> L
 ```
 
-## 首次安装
+## 技术架构
 
-在项目根目录安装 Python 依赖：
+```text
+React 19 + TypeScript + Vite
+              | REST /api
+              v
+FastAPI + Pydantic
+              |
+      MailWorkflowService
+       +-- LangGraph workflow
+       |     +-- SQLite Checkpointer
+       +-- Mock / QQ MailProvider
+       +-- Mock CalendarProvider
+       +-- Mock / DeepSeek Model
+       +-- Memory retrieval and rules
+       +-- SQLiteRepository
+             +-- messages and accounts
+             +-- runs and approvals
+             +-- memories
+             +-- calendar events
+```
+
+主要技术：
+
+- Python 3.11+、FastAPI、Uvicorn、Pydantic
+- LangGraph、SQLite Checkpointer、SQLite
+- Python IMAP / SMTP / email、Cryptography Fernet
+- React 19、TypeScript、Vite
+- Pytest、FastAPI TestClient、Chrome DevTools Protocol E2E
+
+## 快速开始
+
+### 1. 安装依赖
+
+需要先安装 Python 3.11+、[uv](https://docs.astral.sh/uv/) 和 Node.js。
 
 ```powershell
 uv sync
-```
 
-安装前端依赖：
-
-```powershell
 Set-Location frontend
 npm.cmd install
 Set-Location ..
 ```
 
-使用 `npm.cmd` 可以避免部分 Windows PowerShell 环境拦截 `npm.ps1`。
-
-## QQ 邮箱准备与绑定
-
-1. 登录 QQ 邮箱网页版，在“设置 → 账户”中开启 IMAP/SMTP 服务。
-2. 按 QQ 邮箱提示生成客户端授权码。授权码不是 QQ 登录密码。
-3. 启动后端和前端，进入“邮箱连接”页面。
-4. 输入 QQ/foxmail 邮箱地址和客户端授权码，点击“验证并绑定”。
-5. 绑定成功后点击“同步未读邮件”。
-
-QQ 官方帮助页：
-https://service.mail.qq.com/detail/0/141
-
-连接测试只登录 IMAP 与 SMTP 并执行 NOOP，不会发送邮件。授权码以
-Fernet 密文保存在 SQLite 中，密钥单独保存在
-`data/credential.key`；整个 `data/` 目录均被 Git 忽略。解绑会删除
-账户密文、同步游标和本地邮件副本。
-
-## 可选启用 DeepSeek 草稿
-
-DeepSeek API Key 不要填写到前端，也不要提交到 Git。复制环境变量模板并在
-本机编辑：
-
-```powershell
-Copy-Item .env.example .env
-notepad .env
-```
-
-将 `.env` 中下面几项改为：
-
-```dotenv
-MEMFLOW_MODEL_PROVIDER=deepseek
-MEMFLOW_DEEPSEEK_API_KEY=在这里填写你自己的Key
-MEMFLOW_DEEPSEEK_BASE_URL=https://api.deepseek.com
-MEMFLOW_DEEPSEEK_MODEL=deepseek-flash
-```
-
-保存后完全停止并重新启动 FastAPI。邮箱连接页左下角和账户状态中的模型应从
-`MockModel` 变成 `DeepSeek`。DeepSeek 官方接口使用
-`POST /chat/completions`；模型名称可以通过环境变量调整：
-https://api-docs.deepseek.com/api/create-chat-completion/
-
-启用后，邮件的发件人、主题、正文和检索到的偏好会发送到 DeepSeek API 用于
-生成草稿。API Key 只由 FastAPI 后端读取，不进入浏览器、SQLite、运行状态或日志。
-如果 DeepSeek 遇到限流、网络超时、内容过滤或异常响应，系统会对可重试错误重试一次，
-仍失败时使用本地安全模板继续进入审批中心，并在草稿上方显示不含敏感信息的回退原因。
-
-## 开发模式
-
-打开第一个 PowerShell，运行 FastAPI：
+### 2. 启动后端
 
 ```powershell
 uv run uvicorn app.main:app --reload
 ```
 
-后端地址：
+- API：<http://127.0.0.1:8000>
+- OpenAPI：<http://127.0.0.1:8000/docs>
 
-```text
-http://127.0.0.1:8000
-http://127.0.0.1:8000/docs
-```
+### 3. 启动前端
 
-打开第二个 PowerShell，运行 React：
+打开另一个 PowerShell：
 
 ```powershell
 Set-Location frontend
 npm.cmd run dev
 ```
 
-前端地址：
+访问 <http://localhost:5173>。未绑定邮箱时可以直接使用 Mock 邮件体验完整处理流程。
 
-```text
-http://localhost:5173
-```
+## 连接 QQ 邮箱
 
-Vite 会把 `/api` 请求代理到 `http://127.0.0.1:8000`。
+1. 在 QQ 邮箱网页版开启 IMAP/SMTP 服务。
+2. 按 QQ 邮箱提示生成客户端授权码，授权码不是登录密码。
+3. 打开 MemFlow Mail 的"邮箱连接"页面。
+4. 输入 QQ/Foxmail 地址和授权码，点击"验证并绑定"。
+5. 连接测试成功后点击"同步未读邮件"。
 
-## 本地生产模式
+授权码使用 Fernet 加密后保存在 SQLite，密钥单独存放在 `data/credential.key`。整个 `data/` 目录不会提交到 Git。解绑会删除本地凭据、同步游标和邮件副本。
 
-先构建 React：
+## 可选启用 DeepSeek
 
-```powershell
-Set-Location frontend
-npm.cmd run build
-Set-Location ..
-```
-
-然后只启动 FastAPI：
+复制环境变量模板：
 
 ```powershell
-uv run uvicorn app.main:app
+Copy-Item .env.example .env
+notepad .env
 ```
 
-FastAPI 会自动托管 `frontend/dist`，访问：
+设置：
 
-```text
-http://127.0.0.1:8000
+```dotenv
+MEMFLOW_MODEL_PROVIDER=deepseek
+MEMFLOW_DEEPSEEK_API_KEY=你的_API_Key
+MEMFLOW_DEEPSEEK_BASE_URL=https://api.deepseek.com
+MEMFLOW_DEEPSEEK_MODEL=deepseek-flash
 ```
 
-## REST API
+保存后完全重启 FastAPI。API Key 只由后端读取，不进入浏览器、SQLite、运行状态或日志。启用后，邮件内容与检索到的偏好会发送给 DeepSeek 用于生成草稿。
 
-| 方法 | 地址 | 用途 |
+## 主要配置
+
+| 环境变量 | 默认值 | 说明 |
 |---|---|---|
-| GET | `/api/health` | 健康检查 |
-| GET | `/api/mail/account` | 查看脱敏账户状态 |
-| POST | `/api/mail/account` | 验证并绑定 QQ 邮箱 |
-| DELETE | `/api/mail/account` | 解绑并删除凭据 |
-| POST | `/api/mail/account/test` | 无发送连接测试 |
-| POST | `/api/mail/sync` | 增量同步未读邮件 |
-| GET | `/api/messages?query=&offset=&limit=` | 按主题或发件人搜索并分页读取收件箱；默认 `offset=0`、`limit=20`，最大 100 |
-| POST | `/api/runs` | 启动邮件处理；新建返回 201，复用旧运行返回 200 且 `reused=true` |
-| GET | `/api/runs` | 查看运行记录 |
-| GET | `/api/runs/{thread_id}` | 查看单次运行 |
-| GET | `/api/approvals` | 查看待审批任务 |
-| POST | `/api/approvals/{thread_id}/decision` | 批准或拒绝 |
-| GET | `/api/memories` | 查看用户记忆 |
-| POST | `/api/memories` | 新增明确偏好或规则 |
-| PATCH | `/api/memories/{memory_id}` | 编辑、启用或停用记忆 |
-| DELETE | `/api/memories/{memory_id}` | 软删除记忆 |
-| GET | `/api/calendar/events` | 查询已批准日程 |
-| GET | `/api/calendar/free-slots?start=&end=&duration_minutes=` | 查询空闲时段，时长须在 15–480 分钟之间 |
-| GET | `/api/calendar/approvals` | 查询待审批日程操作 |
-| POST | `/api/calendar/proposals` | 提交日程写操作申请 |
-| POST | `/api/calendar/approvals/{task_id}/decision` | 批准或拒绝日程操作 |
+| `MEMFLOW_DB_PATH` | `data/memflow_mail.sqlite3` | SQLite 数据库路径 |
+| `MEMFLOW_CREDENTIAL_KEY_PATH` | `data/credential.key` | 本地凭据加密密钥 |
+| `MEMFLOW_MODEL_PROVIDER` | `mock` | `mock` 或 `deepseek` |
+| `MEMFLOW_DEEPSEEK_API_KEY` | 空 | DeepSeek API Key |
+| `MEMFLOW_DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | DeepSeek API 地址 |
+| `MEMFLOW_DEEPSEEK_MODEL` | `deepseek-flash` | 草稿模型名称 |
+| `MEMFLOW_DEEPSEEK_TIMEOUT_SECONDS` | `45` | 请求超时秒数 |
+| `MEMFLOW_MEMORY_MIN_SCORE` | `1.25` | 强相关记忆最低分 |
+| `MEMFLOW_CORS_ORIGINS` | 本地 5173 地址 | 允许的前端来源 |
 
-`POST /api/runs` 接收 `email_id`，可选 `thread_id` 和 `reprocess`。默认复用该邮件已有运行；`reprocess=true` 会在旧运行完成后新建运行。若仍有待审批任务，明确重新处理返回 409，需先处理原任务。
+完整模板见 [`.env.example`](.env.example)。
 
 ## 测试与构建
 
 ```powershell
 uv run pytest
+
 Set-Location frontend
 npm.cmd run typecheck
 npm.cmd run test:ui
@@ -296,34 +230,87 @@ npm.cmd run test:e2e
 npm.cmd run build
 ```
 
-`test:e2e` 会自动启动端口 8011 的 Mock 后端、端口 5174 的 Vite 和无界面
-Chrome/Edge，使用操作系统临时目录中的独立数据库。它验证收件箱搜索、启动处理、
-编辑并批准草稿、执行轨迹和空闲时段回填；不会读取现有数据库、调用 DeepSeek 或连接
-真实邮箱。验证截图写入被 Git 忽略的 `frontend/test-results/`，所有临时进程在结束时关闭。
+`test:e2e` 会自动启动隔离的 Mock 后端、Vite 和无界面 Chrome/Edge，覆盖：
 
-可运行 `uv run python -m scripts.evaluate_quality` 查看脱敏样本的记忆召回率、误召率和分类结果。传入 `--db <本地 SQLite 副本路径>` 时，脚本只读源库，并通过临时快照输出汇总计数，不打印邮件正文；没有逐封人工标签的真实库汇总不能当作准确率。
+- 收件箱搜索与邮件处理
+- 草稿编辑、人工审批和发送
+- 执行轨迹展示
+- 空闲时段查询和日程回填
+- 浏览器控制台、网络失败和 HTTP 错误检查
 
-## 阶段边界
+测试不会读取现有数据库、调用 DeepSeek 或连接真实邮箱。
 
-当前第一版本地 MVP 不包含：
+## 本地生产模式
 
-- 网易、Gmail、Outlook 或多邮箱统一收件箱；
-- 附件内容下载和解析（只保存名称、类型和大小）；
-- 自动发送或绕过 HITL；
-- 使用 DeepSeek 自动判断或降低高风险邮件等级；
-- PostgreSQL、向量数据库、Celery、Kafka 或 Docker；
-- 飞书、钉钉、企业微信、Google 或 Outlook 等真实日历接入；
-- 登录注册、多邮箱统一账户体系和跨设备同步；
-- 正式评估集、线上监控和生产部署。
+```powershell
+Set-Location frontend
+npm.cmd run build
+Set-Location ..
 
-当前版本使用 SQLite 中的结构化字段和轻量主题匹配检索记忆，不引入向量数据库。MockCalendar 通过统一
-`CalendarProvider` 接口隔离，后续接入真实日历时可以替换 Provider，而无需
-绕过现有 HITL 安全边界。当前版本适合单用户、单 QQ 邮箱、本机单进程运行；没有登录鉴权或多进程并发协调，不能直接暴露为公共服务。
+uv run uvicorn app.main:app
+```
 
-代码级验收与离线测试不需要真实授权码。最终的真实 QQ 联调验收需要用户
-在本机页面中自行输入授权码；授权码不应粘贴到聊天、源码或 Git 提交中。
+FastAPI 会托管 `frontend/dist`，访问 <http://127.0.0.1:8000>。
 
-## 开发日志
+## 主要 API
 
-重要变更追加到 `DEVELOPMENT_LOG.md`。时间统一使用北京时间
-（Asia/Shanghai，UTC+8），历史记录只追加、不覆盖。
+| 模块 | 接口 |
+|---|---|
+| 系统 | `GET /api/health` |
+| 邮箱 | `GET/POST/DELETE /api/mail/account`、`POST /api/mail/account/test`、`POST /api/mail/sync` |
+| 邮件 | `GET /api/messages` |
+| 工作流 | `POST /api/runs`、`GET /api/runs`、`GET /api/runs/{thread_id}` |
+| 审批 | `GET /api/approvals`、`POST /api/approvals/{thread_id}/decision` |
+| 记忆 | `GET/POST /api/memories`、`PATCH/DELETE /api/memories/{memory_id}` |
+| 日历 | `GET /api/calendar/events`、`GET /api/calendar/free-slots`、`POST /api/calendar/proposals` |
+| 日历审批 | `GET /api/calendar/approvals`、`POST /api/calendar/approvals/{task_id}/decision` |
+
+具体请求和响应结构以运行时 OpenAPI 文档为准。
+
+## 项目结构
+
+```text
+app/                         FastAPI、LangGraph、Provider 与持久化
+frontend/src/                React 页面、组件、API 封装与样式
+frontend/scripts/            UI 冒烟和浏览器端到端测试
+tests/                       后端与工作流测试
+scripts/evaluate_quality.py  脱敏质量评估工具
+docs/                        检查报告、优化记录与 README 图片
+DEVELOPMENT_LOG.md           按时间追加的开发日志
+```
+
+## 当前边界
+
+当前版本定位为单用户、本机单进程原型：
+
+- 只提供 QQ/Foxmail 单邮箱接入。
+- 附件只保存名称、类型和大小，不下载或解析内容。
+- 日历使用本地 Mock Provider，没有连接飞书、Google 或 Outlook。
+- 没有登录注册、多用户隔离、跨设备同步和生产监控。
+- 没有 PostgreSQL、向量数据库、任务队列或 Docker 部署。
+- 记忆使用 SQLite 结构化字段和轻量主题匹配。
+- 不应将当前服务直接暴露为公共互联网服务。
+
+真实 QQ 联调需要用户在本机页面输入授权码。请勿将授权码、API Key、真实邮件正文或本地数据库提交到仓库。
+
+## 分支与提交约定
+
+- `main` 是当前完整版本和默认开发基线。
+- `feature/*` 是早期阶段开发分支，相关成果已经合入 `main`。
+- 提交信息使用 Conventional Commits 风格：
+  - `feat:` 新功能或明显的产品能力升级
+  - `fix:` 缺陷修复
+  - `docs:` 只修改文档
+  - `refactor:` 不改变外部行为的代码重构
+  - `test:` 测试相关修改
+  - `style:` 代码格式或纯视觉调整
+  - `chore:` 工程配置、依赖或维护任务
+
+GitHub 文件列表右侧显示的是"最后一次修改该文件或目录的提交信息"，因此同一页面上会同时看到多个不同的 `feat:` 或 `fix:`；它们不是多个正在运行的版本。
+
+## 开发记录
+
+- [开发日志](DEVELOPMENT_LOG.md)
+- [第一版检查报告](docs/first_version_review.md)
+- [第二次检查报告](docs/second_version_review.md)
+- [优化进度复查](docs/optimization_progress_review.md)
