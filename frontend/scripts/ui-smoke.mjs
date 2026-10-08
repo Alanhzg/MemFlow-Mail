@@ -79,7 +79,7 @@ try {
   assert.match(approvalHtml, /将向外部联系人发送邮件/);
   assert.match(approvalHtml, /中风险/);
   assert.match(approvalHtml, /用户设置的通用偏好/);
-  assert.match(approvalHtml, /邮件中的明确待办/);
+  assert.match(approvalHtml, /AI 提取的待办任务/);
   assert.match(approvalHtml, /截止：周五前/);
   assert.match(approvalHtml, /高优先级/);
   assert.match(approvalHtml, /最近截止日期还有 2 天/);

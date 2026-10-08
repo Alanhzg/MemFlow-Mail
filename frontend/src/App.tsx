@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { approvalDecision } from "./drafts";
 import PageGuide from "./components/PageGuide";
+import Icon, { type IconName } from "./components/Icon";
 import AccountPanel, { type ConnectionFeedback } from "./pages/AccountPanel";
 import ApprovalList from "./pages/ApprovalList";
 import CalendarPanel from "./pages/CalendarPanel";
@@ -21,15 +22,25 @@ import type {
   Page,
 } from "./types";
 
-const navigation: Array<{ id: Page; label: string; hint: string }> = [
-  { id: "account", label: "邮箱连接", hint: "绑定 QQ 邮箱" },
-  { id: "inbox", label: "收件箱", hint: "选择邮件" },
-  { id: "detail", label: "邮件详情", hint: "启动处理" },
-  { id: "approvals", label: "审批中心", hint: "人工确认" },
-  { id: "calendar", label: "日程", hint: "建议与审批" },
-  { id: "memories", label: "记忆", hint: "查看偏好" },
-  { id: "trace", label: "执行轨迹", hint: "检查状态" },
+const navigation: Array<{ id: Page; label: string; hint: string; icon: IconName }> = [
+  { id: "account", label: "邮箱连接", hint: "绑定与同步", icon: "account" },
+  { id: "inbox", label: "收件箱", hint: "智能优先队列", icon: "inbox" },
+  { id: "detail", label: "邮件详情", hint: "阅读与处理", icon: "mail" },
+  { id: "approvals", label: "审批中心", hint: "最后决定权", icon: "approval" },
+  { id: "calendar", label: "日历", hint: "承诺与安排", icon: "calendar" },
+  { id: "memories", label: "长期记忆", hint: "偏好与规则", icon: "memory" },
+  { id: "trace", label: "执行轨迹", hint: "过程与依据", icon: "trace" },
 ];
+
+const pageCopy: Record<Page, string> = {
+  account: "安全连接邮箱，在本机完成同步与诊断",
+  inbox: "让重要邮件先浮上来",
+  detail: "读懂来信，再决定下一步",
+  approvals: "在外部操作发生前，保留最后决定权",
+  calendar: "把邮件里的时间承诺，变成可确认的安排",
+  memories: "让偏好有来源、有边界，也能随时撤回",
+  trace: "看清每一次判断、工具选择与最终结果",
+};
 
 export default function App() {
   const [page, setPage] = useState<Page>("inbox");
@@ -50,7 +61,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [helpOpen, setHelpOpen] = useState(true);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [connectionFeedback, setConnectionFeedback] = useState<ConnectionFeedback | null>(null);
 
   const refresh = useCallback(async (showFeedback = false) => {
@@ -252,31 +263,35 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">M</div>
-          <div><strong>MemFlow Mail</strong><span>Stage 4 · Calendar + Memory</span></div>
+          <div><strong>MemFlow Mail</strong><span>Personal agent</span></div>
         </div>
-        <nav>
+        <nav aria-label="主导航">
           {navigation.map((item) => (
             <button key={item.id} data-page={item.id} className={page === item.id ? "nav-active" : ""} onClick={() => setPage(item.id)}>
-              <span>{item.label}</span><small>{item.hint}</small>
+              <Icon name={item.icon} /><span><strong>{item.label}</strong><small>{item.hint}</small></span>
               {item.id === "approvals" && approvals.length > 0 && <b>{approvals.length}</b>}
               {item.id === "calendar" && calendarApprovals.length > 0 && <b>{calendarApprovals.length}</b>}
             </button>
           ))}
         </nav>
-        <div className="connection"><i />{account.connected ? "QQ 已连接" : "Mock 邮箱"} · {account.model === "deepseek" ? "DeepSeek" : "MockModel"}</div>
+        <div className="connection">
+          <span>模型与账户</span>
+          <div><i /><strong>{account.model === "deepseek" ? "DeepSeek 已就绪" : "本地模型已就绪"}</strong></div>
+          <small>{account.connected ? account.email_address ?? "QQ 邮箱已连接" : "Mock 演示账户"}</small>
+        </div>
       </aside>
 
-      <main>
+      <main className={`main-content page-${page}`}>
         <header className="topbar">
-          <div><p>PERSONAL EMAIL AGENT</p><h1>{navigation.find((item) => item.id === page)?.label}</h1></div>
-          <div className="topbar-actions"><button className="secondary" onClick={() => setHelpOpen((current) => !current)}>{helpOpen ? "收起说明" : "使用说明"}</button><button className="secondary" disabled={refreshing} aria-busy={refreshing} onClick={() => void refresh(true)}>{refreshing ? "正在刷新…" : "刷新数据"}</button></div>
+          <div><h1>{navigation.find((item) => item.id === page)?.label}</h1><p>{pageCopy[page]}</p></div>
+          <div className="topbar-actions"><button className="secondary icon-button-with-label" onClick={() => setHelpOpen((current) => !current)}><Icon name="sparkle" />{helpOpen ? "收起指引" : "页面指引"}</button><button className="secondary icon-button-with-label" disabled={refreshing} aria-busy={refreshing} onClick={() => void refresh(true)}><Icon name="refresh" />{refreshing ? "刷新中…" : "刷新"}</button></div>
         </header>
         {error && <div className="alert">{error}<button onClick={() => setError("")}>×</button></div>}
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {helpOpen && <PageGuide page={page} />}
 
         {page === "account" && <AccountPanel account={account} busy={busy} connectionFeedback={connectionFeedback} onBind={bindQQ} onTest={testQQ} onSync={syncQQ} onUnbind={unbindQQ} />}
-        {page === "inbox" && <InboxPanel connected={account.connected} messages={messages} total={messagePage.total} hasMore={messagePage.has_more} appliedQuery={appliedMessageQuery} loading={messageLoading} onSearch={searchMessages} onLoadMore={loadMoreMessages} onSelect={(messageId) => { setSelectedEmailId(messageId); setPage("detail"); }} />}
+        {page === "inbox" && <InboxPanel connected={account.connected} messages={messages} total={messagePage.total} hasMore={messagePage.has_more} appliedQuery={appliedMessageQuery} loading={messageLoading} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} runs={runs} approvalsCount={approvals.length} busy={busy} onSearch={searchMessages} onLoadMore={loadMoreMessages} onSelect={setSelectedEmailId} onOpenDetail={() => setPage("detail")} onStart={startRun} />}
         {page === "detail" && <MailDetailPanel connected={account.connected} messages={messages} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} busy={busy} onSelect={setSelectedEmailId} onStart={startRun} />}
         {page === "approvals" && <ApprovalList tasks={approvals} busy={busy} onDecide={decide} />}
 

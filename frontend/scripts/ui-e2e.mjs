@@ -183,6 +183,7 @@ const clickByText = (text) => `(() => {
 try {
   const cleanEnv = {
     ...process.env,
+    UV_CACHE_DIR: join(projectRoot, "..", ".uv-cache"),
     MEMFLOW_MODEL_PROVIDER: "mock",
     MEMFLOW_DEEPSEEK_API_KEY: "",
     MEMFLOW_DB_PATH: join(workDir, "ui-e2e.sqlite3"),
@@ -231,31 +232,32 @@ try {
   });
   await page.call("Page.navigate", { url: frontendUrl });
   await page.waitFor("document.querySelector('h1')?.textContent === '收件箱'");
-  await page.waitFor("document.querySelectorAll('.mail-card').length === 4");
+  await page.waitFor("document.querySelectorAll('.mail-row').length === 4");
+  mkdirSync(resultsDir, { recursive: true });
+  await page.screenshot(join(resultsDir, "inbox.png"));
 
   assert.equal(await page.evaluate(setInput("[data-testid='inbox-search']", "项目进度")), true);
   await page.evaluate("document.querySelector('.inbox-search').requestSubmit(); true");
-  await page.waitFor("document.querySelectorAll('.mail-card').length === 1");
-  assert.match(await page.evaluate("document.querySelector('.mail-card h3').textContent"), /项目进度确认/);
+  await page.waitFor("document.querySelectorAll('.mail-row').length === 1");
+  assert.match(await page.evaluate("document.querySelector('.mail-row b').textContent"), /项目进度确认/);
 
-  assert.equal(await page.evaluate(clickByText("清除搜索")), true);
-  await page.waitFor("document.querySelectorAll('.mail-card').length === 4");
-  await page.evaluate("document.querySelector('[data-message-id=\"mock-001\"] button').click(); true");
-  await page.waitFor("document.querySelector('h1')?.textContent === '邮件详情'");
+  assert.equal(await page.evaluate(clickByText("清除")), true);
+  await page.waitFor("document.querySelectorAll('.mail-row').length === 4");
+  await page.evaluate("document.querySelector('[data-message-id=\"mock-001\"]').click(); true");
   await page.evaluate("document.querySelector('[data-testid=\"start-run\"]').click(); true");
   await page.waitFor("document.querySelector('h1')?.textContent === '审批中心'", 20_000);
-  await page.waitFor("document.querySelectorAll('.approval-card').length === 1");
+  await page.waitFor("document.querySelectorAll('.approval-workspace').length === 1");
 
   const originalDraft = await page.evaluate("document.querySelector('[data-testid=\"approval-draft\"]').value");
   assert.equal(await page.evaluate(setInput("[data-testid='approval-draft']", `${originalDraft}\n\n已通过端到端检查。`)), true);
-  mkdirSync(resultsDir, { recursive: true });
   await page.screenshot(join(resultsDir, "approval.png"));
   assert.equal(await page.evaluate(clickByText("批准并发送")), true);
   await page.waitFor("document.querySelector('h1')?.textContent === '执行轨迹'", 20_000);
   await page.waitFor("document.querySelectorAll('.timeline-item').length >= 6");
+  await page.screenshot(join(resultsDir, "trace.png"));
 
   await page.evaluate("document.querySelector('[data-page=\"calendar\"]').click(); true");
-  await page.waitFor("document.querySelector('h1')?.textContent === '日程'");
+  await page.waitFor("document.querySelector('h1')?.textContent === '日历'");
   assert.equal(await page.evaluate(setInput("[data-testid='free-slot-start']", "2030-01-02T09:00")), true);
   assert.equal(await page.evaluate(setInput("[data-testid='free-slot-end']", "2030-01-02T18:00")), true);
   assert.equal(await page.evaluate(setInput("[data-testid='free-slot-duration']", "60")), true);
@@ -279,5 +281,5 @@ try {
   throw error;
 } finally {
   for (const child of processes.reverse()) stopProcess(child);
-  rmSync(workDir, { recursive: true, force: true });
+  rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

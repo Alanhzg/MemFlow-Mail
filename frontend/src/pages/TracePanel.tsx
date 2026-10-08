@@ -1,6 +1,7 @@
 import type { AgentRun, TraceEvent } from "../types";
 import { classificationLabel, nodeLabel, priorityLabel, riskLabel, statusLabel } from "../labels";
 import Badge from "../components/Badge";
+import Icon from "../components/Icon";
 
 function formatTime(value?: string) {
   return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
@@ -55,11 +56,22 @@ export default function TracePanel({
         <div><span>最终执行</span><strong>{execution ? statusLabel(execution.status) : selectedRun.status === "pending_approval" ? "等待你的审批" : "无需外部操作"}</strong><small>{execution?.executed ? "已调用邮件发送 Provider" : "未发送邮件"}</small></div>
       </div>
       <div className="summary-row"><Badge tone="info" title={selectedRun.classification}>{classificationLabel(selectedRun.classification)}</Badge><Badge tone={selectedRun.state.priority === "urgent" ? "danger" : selectedRun.state.priority === "high" ? "warning" : "info"} title={selectedRun.state.priority}>{priorityLabel(selectedRun.state.priority)}</Badge><Badge tone={selectedRun.risk_level === "high" ? "danger" : selectedRun.risk_level === "low" ? "success" : "warning"} title={selectedRun.risk_level}>{riskLabel(selectedRun.risk_level)}</Badge><Badge tone={selectedRun.status === "completed" ? "success" : "warning"} title={selectedRun.status}>{statusLabel(selectedRun.status)}</Badge></div>
-      <section className="priority-reasons"><strong>优先级依据</strong><span>{(selectedRun.state.priority_reasons ?? []).map((reason) => reason.label).join("；")}</span></section>
-      {plan && <section className="action-plan trace-plan"><h3>工具执行计划</h3><p>{plan.goal}</p><ol>{plan.steps.map((step) => <li key={step.order}><div><strong>{step.order}. {step.tool_label}</strong><code>{step.tool}</code>{step.requires_approval && <Badge tone="warning">需人工批准</Badge>}</div><span>{step.action}</span><small>{step.reason}</small></li>)}</ol></section>}
-      <section className="trace-tasks"><h3>邮件待办</h3>{detectedTasks.length === 0 ? <p>邮件没有提出明确待办。</p> : <ul>{detectedTasks.map((task) => <li key={task.task_id}><strong>{task.title}</strong><span>{task.due_text ? `截止：${task.due_text}${task.due_at ? `（${task.due_at}）` : ""}` : "未写明截止时间"}</span></li>)}</ul>}</section>
-      <section className="trace-memories"><h3>本次使用的记忆</h3>{memories.length === 0 ? <p>没有召回会影响本次处理的记忆。</p> : <ul>{memories.map((memory) => <li key={memory.memory_id}><strong>{memory.content ?? memory.memory_id}</strong><span>{memory.match_reason === "same_contact" ? "同一联系人" : memory.match_reason === "related_topic" ? "相关主题" : memory.match_reason === "background_rule" ? "系统背景规则" : "通用偏好"}</span></li>)}</ul>}</section>
-      <div className="timeline">{trace.map((event, index) => <div className="timeline-item" key={event.node + "-" + index}><span>{index + 1}</span><div><strong title={event.node}>{nodeLabel(event.node)}</strong><small>{eventDescription(event)}</small></div></div>)}</div>
+      <div className="trace-workspace">
+        <section className="trace-execution">
+          <header className="trace-block-heading"><div><span>ACTIVITY</span><h3>实际执行过程</h3><p>按发生顺序记录每次判断、处理和人工操作。</p></div><strong>{trace.length} 个节点</strong></header>
+          <div className="timeline">{trace.map((event, index) => <div className="timeline-item" key={event.node + "-" + index}><span>{index + 1}</span><div><strong title={event.node}>{nodeLabel(event.node)}</strong><small>{eventDescription(event)}</small></div></div>)}</div>
+          {plan && <details className="trace-plan-details">
+            <summary><span><Icon name="trace" /><span><strong>工具执行计划</strong><small>{plan.steps.length} 个工具 · {plan.goal}</small></span></span><span>按需查看</span></summary>
+            <div className="trace-plan-steps">{plan.steps.map((step, index) => <div className="trace-plan-step" key={step.order}><span>{index + 1}</span><div><div><strong>{step.tool_label}</strong><code>{step.tool}</code>{step.requires_approval && <Badge tone="warning">需人工批准</Badge>}</div><p>{step.action}</p><small>{step.reason}</small></div></div>)}</div>
+          </details>}
+        </section>
+        <aside className="trace-evidence">
+          <header className="trace-block-heading"><div><span>EVIDENCE</span><h3>本次处理依据</h3><p>汇总影响判断和回复的关键信息。</p></div></header>
+          <section className="trace-evidence-section"><h4><Icon name="sparkle" />优先级依据</h4><p>{(selectedRun.state.priority_reasons ?? []).map((reason) => reason.label).join("；") || "没有额外的优先级提升依据。"}</p></section>
+          <section className="trace-evidence-section"><h4><Icon name="approval" />邮件待办 <span>{detectedTasks.length}</span></h4>{detectedTasks.length === 0 ? <p>邮件没有提出明确待办。</p> : <ul>{detectedTasks.map((task) => <li key={task.task_id}><strong>{task.title}</strong><small>{task.due_text ? `截止：${task.due_text}${task.due_at ? `（${task.due_at}）` : ""}` : "未写明截止时间"}</small></li>)}</ul>}</section>
+          <section className="trace-evidence-section"><h4><Icon name="memory" />相关记忆 <span>{memories.length}</span></h4>{memories.length === 0 ? <p>没有召回会影响本次处理的记忆。</p> : <ul>{memories.map((memory) => <li key={memory.memory_id}><strong>{memory.content ?? memory.memory_id}</strong><small>{memory.match_reason === "same_contact" ? "同一联系人" : memory.match_reason === "related_topic" ? "相关主题" : memory.match_reason === "background_rule" ? "系统背景规则" : "通用偏好"}</small></li>)}</ul>}</section>
+        </aside>
+      </div>
       <details><summary>查看完整结构化状态（技术信息）</summary><pre>{JSON.stringify(selectedRun.state, null, 2)}</pre></details>
     </>}
   </section>;

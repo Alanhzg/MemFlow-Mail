@@ -562,41 +562,45 @@ export default function CalendarPanel({
   );
 
   return (
-    <section className="stack">
-      <CalendarMonthView events={events} approvals={displayedApprovals} />
-      <FreeSlotFinder
-        initialStart={initialStart}
-        onFind={onFindFreeSlots}
-        onSelect={(slot) => {
-          setStartAt(toLocalDateTime(slot.start_at));
-          setEndAt(toLocalDateTime(slot.end_at));
-        }}
-      />
-      {approvalHasConflict && (
-        <div className="alert calendar-conflict-warning">
-          待审批日程与现有安排时间重叠。请先修改开始或结束时间；后端也会阻止冲突日程写入。
-        </div>
-      )}
-      <CalendarApprovalSection
-        approvals={approvals}
-        busy={busy}
-        editedEvent={editedEvent}
-        setEdits={setEdits}
-        onDecide={onDecide}
-      />
-      <CalendarCreateForm
-        title={title}
-        setTitle={setTitle}
-        startAt={startAt}
-        setStartAt={setStartAt}
-        endAt={endAt}
-        setEndAt={setEndAt}
-        description={description}
-        setDescription={setDescription}
-        busy={busy}
-        onPropose={onPropose}
-      />
-      <CalendarEventsSection events={events} busy={busy} onPropose={onPropose} />
+    <section className="calendar-page-layout">
+      <div className="calendar-main-column">
+        <CalendarMonthView events={events} approvals={displayedApprovals} />
+        <CalendarEventsSection events={events} busy={busy} onPropose={onPropose} />
+      </div>
+      <aside className="calendar-side-column">
+        {approvalHasConflict && (
+          <div className="alert calendar-conflict-warning">
+            待审批日程与现有安排时间重叠。请先修改时间；后端也会阻止冲突日程写入。
+          </div>
+        )}
+        <CalendarApprovalSection
+          approvals={approvals}
+          busy={busy}
+          editedEvent={editedEvent}
+          setEdits={setEdits}
+          onDecide={onDecide}
+        />
+        <FreeSlotFinder
+          initialStart={initialStart}
+          onFind={onFindFreeSlots}
+          onSelect={(slot) => {
+            setStartAt(toLocalDateTime(slot.start_at));
+            setEndAt(toLocalDateTime(slot.end_at));
+          }}
+        />
+        <CalendarCreateForm
+          title={title}
+          setTitle={setTitle}
+          startAt={startAt}
+          setStartAt={setStartAt}
+          endAt={endAt}
+          setEndAt={setEndAt}
+          description={description}
+          setDescription={setDescription}
+          busy={busy}
+          onPropose={onPropose}
+        />
+      </aside>
     </section>
   );
 }
