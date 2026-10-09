@@ -140,49 +140,87 @@ FastAPI + Pydantic
 - React 19、TypeScript、Vite
 - Pytest、FastAPI TestClient、Chrome DevTools Protocol E2E
 
-## 快速开始
+## 快速启动（Windows PowerShell）
 
-### 1. 安装依赖
+以下命令都从仓库根目录 `MemFlow Mail` 执行。启动后端和前端需要两个 PowerShell 终端同时保持运行。
 
-需要先安装 Python 3.11+、[uv](https://docs.astral.sh/uv/) 和 Node.js。
+### 1. 安装依赖（首次运行）
+
+先安装 Python 3.11+、[uv](https://docs.astral.sh/uv/) 和 Node.js，然后在仓库根目录运行：
 
 ```powershell
 uv sync
-
 Set-Location frontend
 npm.cmd install
 Set-Location ..
 ```
 
-### 2. 启动后端
+### 2. 安全体验模式（推荐首次体验）
+
+此模式使用 Mock 模型、独立数据库和独立加密密钥，不读取默认业务数据库；启动时不会主动连接真实邮箱或 DeepSeek。体验期间请勿在页面绑定真实邮箱。
+
+**终端 A：在仓库根目录启动后端。**
 
 ```powershell
-uv run uvicorn app.main:app --reload
+Set-Location "D:\LibProjects\MemFlow Mail"
+$env:MEMFLOW_MODEL_PROVIDER = "mock"
+$env:MEMFLOW_DB_PATH = "data/experience.sqlite3"
+$env:MEMFLOW_CREDENTIAL_KEY_PATH = "data/experience-credential.key"
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8011
 ```
 
-- API：<http://127.0.0.1:8000>
-- OpenAPI：<http://127.0.0.1:8000/docs>
+看到 `Uvicorn running on http://127.0.0.1:8011` 后，让终端 A 保持运行。可在浏览器打开后端文档检查接口：<http://127.0.0.1:8011/docs>。
 
-### 3. 启动前端
-
-打开另一个 PowerShell：
+**终端 B：启动前端开发服务器。**
 
 ```powershell
-Set-Location frontend
-npm.cmd run dev
+Set-Location "D:\LibProjects\MemFlow Mail\frontend"
+$env:VITE_API_TARGET = "http://127.0.0.1:8011"
+npm.cmd run dev -- --host 127.0.0.1 --port 5174 --strictPort
 ```
 
-访问 <http://localhost:5173>。未绑定邮箱时可以直接使用 Mock 邮件体验完整处理流程。
+看到 `Local: http://127.0.0.1:5174/` 后，打开 <http://127.0.0.1:5174>。收件箱默认有 4 封模拟邮件，可按“收件箱 → 选择邮件 → 开始处理 → 审批中心 → 执行轨迹 → 日历”体验完整流程。演示数据会保存在 `data/experience.sqlite3`，关闭服务不会清除。
+
+结束体验时，在终端 A、B 分别按 `Ctrl+C`。两个终端里设置的环境变量只在该终端会话有效。
+
+### 3. 普通开发模式
+
+普通开发模式使用默认端口：后端 `8000`、前端 `5173`。它从项目根目录的 `.env` 和默认数据库 `data/memflow_mail.sqlite3` 读取配置；如果已有本地 QQ 凭据或 DeepSeek 配置，处理时会使用这些配置。
+
+**终端 A：**
+
+```powershell
+Set-Location "D:\LibProjects\MemFlow Mail"
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+**终端 B：**
+
+```powershell
+Set-Location "D:\LibProjects\MemFlow Mail\frontend"
+npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+打开 <http://127.0.0.1:5173>。Vite 会把 `/api` 请求转发到 <http://127.0.0.1:8000>。API 文档地址是 <http://127.0.0.1:8000/docs>。默认模型为 Mock；要连接 QQ 邮箱，请在页面“邮箱连接”中绑定账号并同步邮件。
+
+### 常见情况
+
+- PowerShell 中请用 `npm.cmd`，避免执行策略拦截 `npm.ps1`。
+- 如果看到端口被占用，先在之前启动服务的终端按 `Ctrl+C`；确认旧服务已退出后再启动，或为前后端选择另一组端口，并同步设置 `VITE_API_TARGET`。
+- 如果前端能打开但 API 报网络错误，确认后端仍在运行，并检查 `VITE_API_TARGET` 的端口和后端启动端口一致。
+- `--reload` 仅用于后端开发；演示模式可以省略。
 
 ## 连接 QQ 邮箱
 
+仅在普通开发模式下进行真实邮箱联调：
+
 1. 在 QQ 邮箱网页版开启 IMAP/SMTP 服务。
 2. 按 QQ 邮箱提示生成客户端授权码，授权码不是登录密码。
-3. 打开 MemFlow Mail 的"邮箱连接"页面。
-4. 输入 QQ/Foxmail 地址和授权码，点击"验证并绑定"。
-5. 连接测试成功后点击"同步未读邮件"。
+3. 打开 `http://127.0.0.1:5173` 的“邮箱连接”页面。
+4. 输入 QQ/Foxmail 地址和客户端授权码，点击“验证并绑定”。
+5. 连接测试成功后点击“同步未读邮件”。
 
-授权码使用 Fernet 加密后保存在 SQLite，密钥单独存放在 `data/credential.key`。整个 `data/` 目录不会提交到 Git。解绑会删除本地凭据、同步游标和邮件副本。
+连接测试只验证 IMAP/SMTP 登录，不会发送测试邮件。授权码使用 Fernet 加密保存在 SQLite，密钥默认单独存放在 `data/credential.key`。解绑会删除本地凭据、同步游标和邮件副本。请勿在安全体验模式绑定真实邮箱，因为该模式有独立数据库和密钥。
 
 ## 可选启用 DeepSeek
 
