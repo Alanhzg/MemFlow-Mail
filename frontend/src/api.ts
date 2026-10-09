@@ -39,14 +39,16 @@ function calendarEventInput(event?: CalendarEvent) {
 
 export const api = {
   account: () => request<MailAccountStatus>("/api/mail/account"),
-  bindQQ: (emailAddress: string, authorizationCode: string) =>
+  bindMail: (provider: "qq" | "163" | "126" | "yeah", emailAddress: string, authorizationCode: string) =>
     request<MailAccountStatus>("/api/mail/account", {
       method: "POST",
       body: JSON.stringify({
+        provider,
         email_address: emailAddress,
         authorization_code: authorizationCode,
       }),
     }),
+  activateMailAccount: (accountId: string) => request<MailAccountStatus>("/api/mail/account/activate", { method: "POST", body: JSON.stringify({ account_id: accountId }) }),
   unbindQQ: () =>
     request<void>("/api/mail/account", { method: "DELETE" }),
   testQQ: () =>

@@ -22,20 +22,27 @@ class ApprovalRequest(ApprovalDecision):
     """通过 HTTP 提交的审批结果。"""
 
 
-class QQAccountBindRequest(BaseModel):
-    """绑定单个 QQ 邮箱时提交的邮箱地址和客户端授权码。"""
+class MailAccountActivateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: str = Field(min_length=1, max_length=128)
+
+
+class MailAccountBindRequest(BaseModel):
+    """IMAP/SMTP 帐户绑定参数。"""
 
     model_config = ConfigDict(extra="forbid")
 
+    provider: Literal["qq", "163", "126", "yeah"] = "qq"
     email_address: str = Field(min_length=5, max_length=254)
     authorization_code: SecretStr = Field(min_length=6, max_length=128)
 
     @field_validator("email_address")
     @classmethod
-    def require_qq_address(cls, value: str) -> str:
+    def require_provider_domain(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if not normalized.endswith(("@qq.com", "@foxmail.com")) or "@" not in normalized:
-            raise ValueError("阶段2当前只支持 QQ 邮箱或 Foxmail 地址")
+        if "@" not in normalized or "." not in normalized.rsplit("@", 1)[-1]:
+            raise ValueError("请输入有效邮箱地址")
         return normalized
 
 

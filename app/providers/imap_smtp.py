@@ -23,24 +23,29 @@ logger = logging.getLogger(__name__)
 
 
 class _TextExtractor(HTMLParser):
-    """把 HTML 正文转换为不执行脚本的纯文本。"""
+    """Extract readable text and image placeholders without rendering email HTML."""
 
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__(convert_charrefs=True)
         self._parts: list[str] = []
         self._ignored_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        del attrs
-        if tag in {"script", "style"}:
+        attrs_map = dict(attrs)
+        if tag in {"script", "style", "head", "title"}:
             self._ignored_depth += 1
-        elif tag in {"br", "p", "div", "li", "tr"}:
+        elif self._ignored_depth:
+            return
+        elif tag == "img":
+            alt = (attrs_map.get("alt") or "").strip()
+            self._parts.append(f"\n[图片：{alt}]\n" if alt else "\n[内嵌图片]\n")
+        elif tag in {"br", "p", "div", "li", "tr", "section", "article", "h1", "h2", "h3"}:
             self._parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style"} and self._ignored_depth:
+        if tag in {"script", "style", "head", "title"} and self._ignored_depth:
             self._ignored_depth -= 1
-        elif tag in {"p", "div", "li", "tr"}:
+        elif not self._ignored_depth and tag in {"p", "div", "li", "tr", "section", "article", "h1", "h2", "h3"}:
             self._parts.append("\n")
 
     def handle_data(self, data: str) -> None:
@@ -48,7 +53,9 @@ class _TextExtractor(HTMLParser):
             self._parts.append(data)
 
     def text(self) -> str:
-        return re.sub(r"\n{3,}", "\n\n", "".join(self._parts)).strip()
+        value = "".join(self._parts).replace("\xa0", " ")
+        value = re.sub(r"[ \t]+\n", "\n", value)
+        return re.sub(r"\n{3,}", "\n\n", value).strip()
 
 
 def _address_list(message: Message, header: str) -> list[dict[str, str]]:
@@ -59,37 +66,81 @@ def _address_list(message: Message, header: str) -> list[dict[str, str]]:
     ]
 
 
+def _decode_text_part(part: Message, payload: bytes) -> str:
+    charset = part.get_content_charset()
+    if charset:
+        try:
+            return payload.decode(charset, errors="replace")
+        except LookupError:
+            logger.debug("Unknown MIME charset; falling back to common encodings")
+    for candidate in ("utf-8", "gb18030"):
+        try:
+            return payload.decode(candidate)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return payload.decode("utf-8", errors="replace")
+
+
 def _body_and_attachments(message: Message) -> tuple[str, list[dict[str, Any]]]:
     attachments: list[dict[str, Any]] = []
     plain_parts: list[str] = []
     html_parts: list[str] = []
     parts = message.walk() if message.is_multipart() else [message]
     for part in parts:
-        if part.is_multipart():
-            continue
-        filename = part.get_filename()
-        disposition = part.get_content_disposition()
-        payload = part.get_payload(decode=True) or b""
-        if filename or disposition == "attachment":
-            attachments.append(
-                {
-                    "filename": filename or "未命名附件",
-                    "content_type": part.get_content_type(),
-                    "size": len(payload),
-                }
-            )
-            continue
         try:
-            content = part.get_content()
-        except (LookupError, UnicodeDecodeError):
-            content = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
-        if part.get_content_type() == "text/plain":
-            plain_parts.append(str(content))
-        elif part.get_content_type() == "text/html":
-            parser = _TextExtractor()
-            parser.feed(str(content))
-            html_parts.append(parser.text())
-    return ("\n".join(plain_parts) or "\n".join(html_parts)).strip(), attachments
+            if part.is_multipart():
+                continue
+            content_type = part.get_content_type().lower()
+            filename = part.get_filename()
+            disposition = part.get_content_disposition()
+            payload = part.get_payload(decode=True)
+            payload_bytes = payload if isinstance(payload, bytes) else b""
+            content_id = part.get("Content-ID")
+
+            if filename or disposition == "attachment":
+                attachments.append({
+                    "filename": filename or "未命名附件",
+                    "content_type": content_type,
+                    "size": len(payload_bytes),
+                })
+                continue
+
+            if content_type.startswith("image/") or disposition == "inline" or content_id:
+                attachments.append({
+                    "filename": filename or "内嵌图片/资源",
+                    "content_type": content_type,
+                    "size": len(payload_bytes),
+                })
+                continue
+
+            if content_type not in {"text/plain", "text/html"}:
+                continue
+            content = _decode_text_part(part, payload_bytes)
+            if content_type == "text/plain":
+                plain_parts.append(content)
+            else:
+                parser = _TextExtractor()
+                parser.feed(content[:1_000_000])
+                parser.close()
+                html_parts.append(parser.text())
+        except Exception as exc:
+            logger.warning(
+                "Skipping malformed MIME part: content_type=%s exception=%s",
+                getattr(part, "get_content_type", lambda: "unknown")(),
+                type(exc).__name__,
+            )
+
+    body = "\n".join(plain_parts).strip() or "\n".join(html_parts).strip()
+    if not body:
+        body = (
+            "此邮件没有可提取的文字正文，仅包含图片或附件。"
+            if attachments
+            else "未能从邮件中提取正文文字。"
+        )
+    max_body_chars = 50_000
+    if len(body) > max_body_chars:
+        body = body[:max_body_chars].rstrip() + "\n\n[正文过长，已截取前 50,000 个字符]"
+    return body, attachments
 
 
 def parse_message(
@@ -151,6 +202,7 @@ class ImapSmtpMailProvider:
         imap_port: int,
         smtp_host: str,
         smtp_port: int,
+        display_name: str = "邮箱",
         imap_factory: Callable[..., Any] = imaplib.IMAP4_SSL,
         smtp_factory: Callable[..., Any] = smtplib.SMTP_SSL,
         connection_timeout_seconds: float = 15.0,
@@ -162,6 +214,7 @@ class ImapSmtpMailProvider:
         self.imap_port = imap_port
         self.smtp_host = smtp_host
         self.smtp_port = smtp_port
+        self.display_name = display_name
         self._imap_factory = imap_factory
         self._smtp_factory = smtp_factory
         self._connection_timeout_seconds = connection_timeout_seconds
@@ -187,41 +240,40 @@ class ImapSmtpMailProvider:
         client.login(self.email_address, self._authorization_code)
         return client
 
-    @staticmethod
-    def _safe_error(exc: Exception, operation: str) -> MailProviderError:
+    def _safe_error(self, exc: Exception, operation: str) -> MailProviderError:
         if isinstance(exc, (imaplib.IMAP4.error, smtplib.SMTPAuthenticationError)):
             return MailProviderError(
-                f"QQ邮箱 {operation} 认证失败，请重新生成授权码，并确认 IMAP/SMTP 服务已开启。",
+                f"{self.display_name} {operation} 认证失败，请重新生成授权码，并确认 IMAP/SMTP 服务已开启。",
                 code="authentication_failed",
             )
         if isinstance(exc, socket.gaierror):
             return MailProviderError(
-                f"QQ邮箱 {operation} 服务器地址解析失败，请检查 DNS 或代理设置。",
+                f"{self.display_name} {operation} 服务器地址解析失败，请检查 DNS 或代理设置。",
                 code="dns_failed",
             )
         if isinstance(exc, (TimeoutError, socket.timeout)):
             return MailProviderError(
-                f"QQ邮箱 {operation} 连接超时，请检查网络或代理设置后重试。",
+                f"{self.display_name} {operation} 连接超时，请检查网络或代理设置后重试。",
                 code="connection_timeout",
             )
         if isinstance(exc, ssl.SSLError):
             return MailProviderError(
-                f"QQ邮箱 {operation} TLS 安全连接失败，请检查系统时间、证书或代理设置。",
+                f"{self.display_name} {operation} TLS 安全连接失败，请检查系统时间、证书或代理设置。",
                 code="tls_failed",
             )
         if isinstance(exc, (OSError, smtplib.SMTPException)):
             return MailProviderError(
-                f"QQ邮箱 {operation} 连接失败，请检查网络或代理设置后重试。",
+                f"{self.display_name} {operation} 连接失败，请检查网络或代理设置后重试。",
                 code="connection_failed",
             )
-        return MailProviderError(f"QQ邮箱 {operation} 失败。", code="provider_error")
+        return MailProviderError(f"{self.display_name} {operation} 失败。", code="provider_error")
 
     @staticmethod
     def _log_connection_failure(exc: Exception, operation: str) -> None:
         """只记录异常类型和 errno，避免服务端文本意外带出账号信息。"""
 
         logger.warning(
-            "QQ mail %s check failed: exception=%s errno=%s",
+            "mail %s check failed: exception=%s errno=%s",
             operation,
             type(exc).__name__,
             getattr(exc, "errno", None),
@@ -236,7 +288,7 @@ class ImapSmtpMailProvider:
             status, _ = imap_client.noop()
             if status != "OK":
                 raise MailProviderError(
-                    "QQ邮箱 IMAP 健康检查未返回成功。", code="imap_unavailable"
+                    f"{self.display_name} IMAP 健康检查未返回成功。", code="imap_unavailable"
                 )
         except MailProviderError:
             raise
@@ -248,7 +300,7 @@ class ImapSmtpMailProvider:
             status, _ = smtp_client.noop()
             if status != 250:
                 raise MailProviderError(
-                    "QQ邮箱 SMTP 健康检查未返回成功。", code="smtp_unavailable"
+                    f"{self.display_name} SMTP 健康检查未返回成功。", code="smtp_unavailable"
                 )
             return {
                 "ok": True,
@@ -281,7 +333,7 @@ class ImapSmtpMailProvider:
             client = self._imap()
             status, _ = client.select("INBOX", readonly=True)
             if status != "OK":
-                raise MailProviderError("QQ邮箱无法打开收件箱。", code="mailbox_unavailable")
+                raise MailProviderError(f"{self.display_name}无法打开收件箱。", code="mailbox_unavailable")
             uid_validity = "1"
             response = client.response("UIDVALIDITY")
             if response and response[1] and response[1][0]:
@@ -292,7 +344,7 @@ class ImapSmtpMailProvider:
             start_uid = max(last_uid + 1, 1)
             status, search_data = client.uid("search", None, "UNSEEN", f"UID {start_uid}:*")
             if status != "OK":
-                raise MailProviderError("QQ邮箱查询未读邮件失败。", code="fetch_failed")
+                raise MailProviderError(f"{self.display_name}查询未读邮件失败。", code="fetch_failed")
             uid_values = [int(value) for value in (search_data[0] or b"").split()]
             messages: list[dict[str, Any]] = []
             for uid in uid_values:
@@ -305,7 +357,7 @@ class ImapSmtpMailProvider:
                 )
                 if not raw:
                     continue
-                external_id = f"qq:{uid_validity}:{uid}"
+                external_id = f"{self.provider_name}:{uid_validity}:{uid}"
                 messages.append(
                     parse_message(
                         raw,
@@ -331,7 +383,7 @@ class ImapSmtpMailProvider:
         raise MailProviderError("真实邮件请先同步到本地后再处理。", code="sync_required")
 
     def mark_as_read(self, external_id: str) -> None:
-        match = re.fullmatch(r"qq:[^:]+:(\d+)", external_id)
+        match = re.fullmatch(r"[^:]+:[^:]+:(\d+)", external_id)
         if not match:
             raise MailProviderError("邮件标识无效。", code="invalid_message_id")
         client = None
@@ -340,7 +392,7 @@ class ImapSmtpMailProvider:
             client.select("INBOX")
             status, _ = client.uid("store", match.group(1), "+FLAGS", "(\\Seen)")
             if status != "OK":
-                raise MailProviderError("QQ邮箱标记已读失败。", code="mark_read_failed")
+                raise MailProviderError(f"{self.display_name}标记已读失败。", code="mark_read_failed")
         except MailProviderError:
             raise
         except Exception as exc:
@@ -383,7 +435,7 @@ class ImapSmtpMailProvider:
             client = self._smtp()
             refused = client.send_message(message)
             if refused:
-                raise MailProviderError("QQ邮箱拒绝了部分收件人。", code="recipient_refused")
+                raise MailProviderError(f"{self.display_name}拒绝了部分收件人。", code="recipient_refused")
             result = {
                 "provider": self.provider_name,
                 "executed": True,
@@ -420,5 +472,36 @@ class QQMailProvider(ImapSmtpMailProvider):
             imap_port=993,
             smtp_host="smtp.qq.com",
             smtp_port=465,
+            display_name="QQ邮箱",
             **kwargs,
         )
+
+
+class NetEaseMailProvider(ImapSmtpMailProvider):
+    """163、126 和 yeah.net 个人邮箱的 IMAP/SMTP Provider。"""
+
+    def __init__(self, *, provider_name: str, email_address: str, authorization_code: str, **kwargs: Any) -> None:
+        domains = {"163": ("163.com", "imap.163.com", "smtp.163.com"), "126": ("126.com", "imap.126.com", "smtp.126.com"), "yeah": ("yeah.net", "imap.yeah.net", "smtp.yeah.net")}
+        if provider_name not in domains or email_address.rsplit("@", 1)[-1].lower() != domains[provider_name][0]:
+            raise MailProviderError("邮箱地址与所选网易邮箱类型不匹配。", code="invalid_provider")
+        account_hash = hashlib.sha256(email_address.lower().encode()).hexdigest()[:12]
+        _, imap_host, smtp_host = domains[provider_name]
+        super().__init__(account_id=f"{provider_name}-{account_hash}", email_address=email_address, authorization_code=authorization_code, imap_host=imap_host, imap_port=993, smtp_host=smtp_host, smtp_port=465, display_name="网易邮箱", **kwargs)
+        self.provider_name = provider_name
+
+    def _imap(self):
+        client = super()._imap()
+        # 网易 IMAP blocks SELECT/EXAMINE until clients identify themselves (RFC 2971).
+        imaplib.Commands["ID"] = ("AUTH", "SELECTED")
+        try:
+            client._simple_command(
+                "ID",
+                '("name" "MemFlow Mail" "version" "0.6.0" "vendor" "MemFlow")',
+            )
+            return client
+        except Exception:
+            try:
+                client.logout()
+            except Exception:
+                pass
+            raise

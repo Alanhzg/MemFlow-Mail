@@ -36,7 +36,7 @@ MemFlow Mail 使用 FastAPI、React 和 LangGraph，把邮件同步、分类、�
 
 ### 邮件工作台
 
-- 绑定一个 QQ 或 Foxmail 邮箱，授权码在本地加密保存。
+- 支持绑定 QQ/Foxmail 与网易 163/126/yeah.net 邮箱。客户端授权码在本地加密保存，可在已保存账号间切换。
 - 分阶段测试 IMAP 与 SMTP 连接，不发送测试邮件。
 - 按 IMAP UID 增量同步未读邮件，并按账户、UID 和 Message-ID 去重。
 - 分页搜索主题、发件人姓名和邮箱地址。
@@ -121,7 +121,7 @@ FastAPI + Pydantic
       MailWorkflowService
        +-- LangGraph workflow
        |     +-- SQLite Checkpointer
-       +-- Mock / QQ MailProvider
+       +-- Mock / QQ / 网易 MailProvider
        +-- Mock CalendarProvider
        +-- Mock / DeepSeek Model
        +-- Memory retrieval and rules
@@ -185,7 +185,7 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5174 --strictPort
 
 ### 3. 普通开发模式
 
-普通开发模式使用默认端口：后端 `8000`、前端 `5173`。它从项目根目录的 `.env` 和默认数据库 `data/memflow_mail.sqlite3` 读取配置；如果已有本地 QQ 凭据或 DeepSeek 配置，处理时会使用这些配置。
+普通开发模式使用默认端口：后端 `8000`、前端 `5173`。它从项目根目录的 `.env` 和默认数据库 `data/memflow_mail.sqlite3` 读取配置；如果已有本地邮箱凭据或 DeepSeek 配置，处理时会使用这些配置。
 
 **终端 A：**
 
@@ -201,7 +201,7 @@ Set-Location "D:\LibProjects\MemFlow Mail\frontend"
 npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-打开 <http://127.0.0.1:5173>。Vite 会把 `/api` 请求转发到 <http://127.0.0.1:8000>。API 文档地址是 <http://127.0.0.1:8000/docs>。默认模型为 Mock；要连接 QQ 邮箱，请在页面“邮箱连接”中绑定账号并同步邮件。
+打开 <http://127.0.0.1:5173>。Vite 会把 `/api` 请求转发到 <http://127.0.0.1:8000>。API 文档地址是 <http://127.0.0.1:8000/docs>。默认模型为 Mock；要连接真实邮箱，请在页面“邮箱连接”中绑定账号并同步邮件。
 
 ### 常见情况
 
@@ -210,17 +210,16 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 - 如果前端能打开但 API 报网络错误，确认后端仍在运行，并检查 `VITE_API_TARGET` 的端口和后端启动端口一致。
 - `--reload` 仅用于后端开发；演示模式可以省略。
 
-## 连接 QQ 邮箱
+## 连接邮箱（QQ、网易）
 
-仅在普通开发模式下进行真实邮箱联调：
+仅在普通开发模式下进行真实邮箱联调；请不要在安全体验模式绑定真实邮箱。
 
-1. 在 QQ 邮箱网页版开启 IMAP/SMTP 服务。
-2. 按 QQ 邮箱提示生成客户端授权码，授权码不是登录密码。
-3. 打开 `http://127.0.0.1:5173` 的“邮箱连接”页面。
-4. 输入 QQ/Foxmail 地址和客户端授权码，点击“验证并绑定”。
-5. 连接测试成功后点击“同步未读邮件”。
+1. 在邮箱网页版设置中开启 IMAP/SMTP 服务并生成客户端授权码。
+2. 在“邮箱连接”页选择 QQ 或网易邮箱，输入地址和客户端授权码并验证。
+3. 连接成功后可在“切换邮箱”中选择已保存的 QQ/网易账号，无需再次输入授权码。授权码使用本地凭据密钥加密后保存在 SQLite；点击“解绑并删除凭据”才会删除对应账号和本地邮件副本。
+4. 每种服务商当前保存一个账号；如需更换同一服务商的邮箱，重新绑定会替换该服务商之前保存的账号。
 
-连接测试只验证 IMAP/SMTP 登录，不会发送测试邮件。授权码使用 Fernet 加密保存在 SQLite，密钥默认单独存放在 `data/credential.key`。解绑会删除本地凭据、同步游标和邮件副本。请勿在安全体验模式绑定真实邮箱，因为该模式有独立数据库和密钥。
+连接成功后点击“同步未读邮件”。网易个人邮箱使用 SSL IMAP/SMTP；企业邮箱暂不支持自动配置。连接测试不会发送测试邮件。
 
 ## 可选启用 DeepSeek
 
@@ -323,7 +322,7 @@ DEVELOPMENT_LOG.md           按时间追加的开发日志
 
 当前版本定位为单用户、本机单进程原型：
 
-- 只提供 QQ/Foxmail 单邮箱接入。
+- 支持 QQ/Foxmail 和网易个人邮箱的本地加密凭据接入，且可在已保存账户间切换。
 - 附件只保存名称、类型和大小，不下载或解析内容。
 - 日历使用本地 Mock Provider，没有连接飞书、Google 或 Outlook。
 - 没有登录注册、多用户隔离、跨设备同步和生产监控。
@@ -331,7 +330,7 @@ DEVELOPMENT_LOG.md           按时间追加的开发日志
 - 记忆使用 SQLite 结构化字段和轻量主题匹配。
 - 不应将当前服务直接暴露为公共互联网服务。
 
-真实 QQ 联调需要用户在本机页面输入授权码。请勿将授权码、API Key、真实邮件正文或本地数据库提交到仓库。
+真实邮箱联调需要用户在本机配置 QQ 或网易客户端授权码。请勿将授权码、API Key、真实邮件正文或本地数据库提交到仓库。
 
 ## 开发记录
 

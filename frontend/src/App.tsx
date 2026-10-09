@@ -156,15 +156,28 @@ export default function App() {
     }
   }
 
-  async function bindQQ(emailAddress: string, authorizationCode: string) {
+  async function bindQQ(provider: "qq" | "163" | "126" | "yeah", emailAddress: string, authorizationCode: string) {
     setBusy(true);
     setConnectionFeedback(null);
     try {
-      await api.bindQQ(emailAddress, authorizationCode);
+      await api.bindMail(provider, emailAddress, authorizationCode);
       await refresh();
       setError("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "绑定失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function activateMailAccount(accountId: string) {
+    setBusy(true);
+    try {
+      await api.activateMailAccount(accountId);
+      await refresh();
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "切换邮箱失败");
     } finally {
       setBusy(false);
     }
@@ -290,7 +303,7 @@ export default function App() {
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {helpOpen && <PageGuide page={page} />}
 
-        {page === "account" && <AccountPanel account={account} busy={busy} connectionFeedback={connectionFeedback} onBind={bindQQ} onTest={testQQ} onSync={syncQQ} onUnbind={unbindQQ} />}
+        {page === "account" && <AccountPanel account={account} busy={busy} connectionFeedback={connectionFeedback} onBind={bindQQ} onActivate={activateMailAccount} onTest={testQQ} onSync={syncQQ} onUnbind={unbindQQ} />}
         {page === "inbox" && <InboxPanel connected={account.connected} messages={messages} total={messagePage.total} hasMore={messagePage.has_more} appliedQuery={appliedMessageQuery} loading={messageLoading} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} runs={runs} approvalsCount={approvals.length} busy={busy} onSearch={searchMessages} onLoadMore={loadMoreMessages} onSelect={setSelectedEmailId} onOpenDetail={() => setPage("detail")} onStart={startRun} />}
         {page === "detail" && <MailDetailPanel connected={account.connected} messages={messages} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} busy={busy} onSelect={setSelectedEmailId} onStart={startRun} />}
         {page === "approvals" && <ApprovalList tasks={approvals} busy={busy} onDecide={decide} />}

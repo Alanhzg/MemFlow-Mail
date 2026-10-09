@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -17,7 +18,8 @@ from app.api_schemas import (
     CalendarProposalRequest,
     MemoryCreateRequest,
     MemoryUpdateRequest,
-    QQAccountBindRequest,
+    MailAccountBindRequest,
+    MailAccountActivateRequest,
     StartRunRequest,
 )
 from app.deepseek_model import DeepSeekModel, ModelProviderError
@@ -106,20 +108,24 @@ def create_app(
         return _service(request).account_status()
 
     @application.post("/api/mail/account", status_code=201, tags=["mail"])
-    def bind_mail_account(
-        payload: QQAccountBindRequest, request: Request
-    ) -> dict[str, Any]:
+    def bind_mail_account(payload: MailAccountBindRequest, request: Request) -> dict[str, Any]:
         try:
-            return _service(request).bind_qq_account(
-                payload.email_address,
-                payload.authorization_code.get_secret_value(),
-            )
+            return _service(request).bind_email_account(payload.provider, payload.email_address, payload.authorization_code.get_secret_value())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except MailProviderError as exc:
             raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
+    @application.post("/api/mail/account/activate", tags=["mail"])
+    def activate_mail_account(payload: MailAccountActivateRequest, request: Request) -> dict[str, Any]:
+        try:
+            return _service(request).activate_saved_mail_account(payload.account_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
     @application.delete("/api/mail/account", status_code=204, tags=["mail"])
     def unbind_mail_account(request: Request) -> Response:
-        _service(request).unbind_qq_account()
+        _service(request).unbind_mail_account()
         return Response(status_code=204)
 
     @application.post("/api/mail/account/test", tags=["mail"])

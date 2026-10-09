@@ -170,6 +170,14 @@ class SQLiteRepository:
                 WHERE internet_message_id IS NOT NULL AND internet_message_id != '';
                 """
             )
+            account_columns = {row["name"] for row in connection.execute("PRAGMA table_info(mail_accounts)").fetchall()}
+            if "is_active" not in account_columns:
+                connection.execute("ALTER TABLE mail_accounts ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0")
+            connection.execute("UPDATE mail_accounts SET is_active=0 WHERE provider='gmail'")
+            if connection.execute("SELECT 1 FROM mail_accounts WHERE is_active=1 LIMIT 1").fetchone() is None:
+                latest_account = connection.execute("SELECT account_id FROM mail_accounts WHERE provider IN ('qq', '163', '126', 'yeah') ORDER BY updated_at DESC LIMIT 1").fetchone()
+                if latest_account is not None:
+                    connection.execute("UPDATE mail_accounts SET is_active=1 WHERE account_id=?", (latest_account["account_id"],))
             self._upgrade_memory_schema(connection)
 
     @staticmethod
@@ -215,7 +223,7 @@ class SQLiteRepository:
         email_address: str,
         encrypted_authorization_code: str,
     ) -> None:
-        """只保存授权码密文；同一阶段只允许一个 QQ 账户。"""
+        """保存本地加密授权码，并将新连接设为当前邮箱。"""
 
         now = _now()
         with self._connect() as connection:
@@ -231,13 +239,14 @@ class SQLiteRepository:
                     "DELETE FROM mail_sync_states WHERE account_id=?",
                     (previous["account_id"],),
                 )
+            connection.execute("UPDATE mail_accounts SET is_active=0 WHERE is_active=1")
             connection.execute("DELETE FROM mail_accounts WHERE provider=?", (provider,))
             connection.execute(
                 """
                 INSERT INTO mail_accounts (
                     account_id, provider, email_address,
-                    encrypted_authorization_code, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 'connected', ?, ?)
+                    encrypted_authorization_code, is_active, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 1, 'connected', ?, ?)
                 """,
                 (
                     account_id,
@@ -257,12 +266,34 @@ class SQLiteRepository:
                 (account_id, now),
             )
 
-    def get_mail_account(self, provider: str = "qq") -> dict[str, Any] | None:
+    def get_mail_account(self, provider: str | None = None) -> dict[str, Any] | None:
         with self._connect() as connection:
-            row = connection.execute(
-                "SELECT * FROM mail_accounts WHERE provider=?", (provider,)
-            ).fetchone()
+            if provider is None:
+                row = connection.execute("SELECT * FROM mail_accounts WHERE is_active=1 LIMIT 1").fetchone()
+            else:
+                row = connection.execute("SELECT * FROM mail_accounts WHERE provider=?", (provider,)).fetchone()
         return dict(row) if row else None
+
+    def get_mail_account_by_id(self, account_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM mail_accounts WHERE account_id=?", (account_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_mail_accounts(self) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT account_id, provider, email_address, status, last_error, is_active FROM mail_accounts WHERE provider IN ('qq', '163', '126', 'yeah') ORDER BY is_active DESC, updated_at DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def activate_mail_account(self, account_id: str) -> bool:
+        with self._connect() as connection:
+            exists = connection.execute("SELECT 1 FROM mail_accounts WHERE account_id=? AND provider IN ('qq', '163', '126', 'yeah')", (account_id,)).fetchone()
+            if exists is None:
+                return False
+            connection.execute("UPDATE mail_accounts SET is_active=0")
+            connection.execute("UPDATE mail_accounts SET is_active=1 WHERE account_id=?", (account_id,))
+        return True
 
     def delete_mail_account(self, account_id: str) -> None:
         """解绑时删除账户、密文、同步游标和本地邮件副本。"""
@@ -271,6 +302,8 @@ class SQLiteRepository:
             connection.execute("DELETE FROM mail_messages WHERE account_id=?", (account_id,))
             connection.execute("DELETE FROM mail_sync_states WHERE account_id=?", (account_id,))
             connection.execute("DELETE FROM mail_accounts WHERE account_id=?", (account_id,))
+            if connection.execute("SELECT 1 FROM mail_accounts WHERE is_active=1 LIMIT 1").fetchone() is None:
+                connection.execute("UPDATE mail_accounts SET is_active=1 WHERE account_id=(SELECT account_id FROM mail_accounts WHERE provider IN ('qq', '163', '126', 'yeah') ORDER BY updated_at DESC LIMIT 1)")
 
     def save_sync_result(
         self,
@@ -421,6 +454,15 @@ class SQLiteRepository:
                 [*parameters, limit, offset],
             ).fetchall()
         items = [json.loads(row["message_json"]) for row in rows]
+        # Keep large historical messages from inflating every inbox response.
+        max_list_body_chars = 8_000
+        for item in items:
+            body = item.get("body")
+            if isinstance(body, str) and len(body) > max_list_body_chars:
+                item["body"] = (
+                    body[:max_list_body_chars].rstrip()
+                    + "\n\n[正文较长，收件箱仅加载前 8,000 个字符]"
+                )
         return {
             "items": items,
             "total": total,

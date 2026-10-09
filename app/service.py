@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -25,11 +26,12 @@ from app.providers import (
     MockCalendarProvider,
     MockMailProvider,
     QQMailProvider,
+    NetEaseMailProvider,
 )
 from app.schemas import ApprovalDecision
 from app.security import redact_sensitive
 from app.security_credentials import CredentialCipher
-from app.settings import DEFAULT_MEMORY_MIN_SCORE
+from app.settings import DEFAULT_MEMORY_MIN_SCORE, Settings
 
 
 QQProviderFactory = Callable[..., MailProvider]
@@ -70,6 +72,7 @@ class MailWorkflowService:
             credential_key_path or self.db_path.with_name("credential.key")
         )
         self._qq_provider_factory = qq_provider_factory
+        self.settings = Settings()
         self.model = model or MockModel()
         self._explicit_provider = provider is not None
         self.provider = provider or self._provider_from_saved_account() or MockMailProvider()
@@ -90,11 +93,13 @@ class MailWorkflowService:
         account = self.repository.get_mail_account()
         if account is None:
             return None
-        authorization_code = self.cipher.decrypt(account["encrypted_authorization_code"])
-        return self._qq_provider_factory(
-            email_address=account["email_address"],
-            authorization_code=authorization_code,
-        )
+        secret = self.cipher.decrypt(account["encrypted_authorization_code"])
+        provider = account["provider"]
+        if provider in {"163", "126", "yeah"}:
+            return NetEaseMailProvider(provider_name=provider, email_address=account["email_address"], authorization_code=secret)
+        if provider == "qq":
+            return self._qq_provider_factory(email_address=account["email_address"], authorization_code=secret)
+        return None
 
     def _rebuild_graph(self) -> None:
         self.graph = build_graph(
@@ -141,65 +146,76 @@ class MailWorkflowService:
             status="active",
         )
 
-    def account_status(self) -> dict[str, Any]:
-        model_name = getattr(self.model, "provider_name", "mock")
-        account = self.repository.get_mail_account()
-        if account is None or self._explicit_provider:
-            return {
-                "connected": False,
-                "provider": self.provider.provider_name,
-                "model": model_name,
-            }
-        sync_state = self.repository.get_sync_state(account["account_id"])
-        return {
-            "connected": True,
-            "provider": "qq",
-            "account_id": account["account_id"],
-            "email_address": _masked_email(account["email_address"]),
-            "status": account["status"],
-            "last_error": account["last_error"],
-            "sync": sync_state,
-            "model": model_name,
-        }
+    def _saved_account_statuses(self) -> list[dict[str, Any]]:
+        return [
+            {**account, "email_address": _masked_email(account["email_address"])}
+            for account in self.repository.list_mail_accounts()
+        ]
 
-    def bind_qq_account(self, email_address: str, authorization_code: str) -> dict[str, Any]:
-        """先做无发送连接测试，成功后才加密并保存授权码。"""
-
-        candidate = self._qq_provider_factory(
-            email_address=email_address,
-            authorization_code=authorization_code,
-        )
-        candidate.test_connection()
-        self.repository.save_mail_account(
-            account_id=candidate.account_id,
-            provider="qq",
-            email_address=email_address,
-            encrypted_authorization_code=self.cipher.encrypt(authorization_code),
-        )
+    def activate_saved_mail_account(self, account_id: str) -> dict[str, Any]:
+        account = self.repository.get_mail_account_by_id(account_id)
+        if account is None:
+            raise KeyError("找不到已保存的邮箱凭据")
+        if not self.repository.activate_mail_account(account_id):
+            raise KeyError("找不到已保存的邮箱凭据")
+        candidate = self._provider_from_saved_account()
+        if candidate is None:
+            raise KeyError("找不到已保存的邮箱凭据")
         self.provider = candidate
         self._explicit_provider = False
         self._rebuild_graph()
         return self.account_status()
 
-    def unbind_qq_account(self) -> None:
+    def account_status(self) -> dict[str, Any]:
+        model_name = getattr(self.model, "provider_name", "mock")
+        account = self.repository.get_mail_account()
+        saved_accounts = self._saved_account_statuses()
+        if account is None or self._explicit_provider:
+            return {"connected": False, "provider": self.provider.provider_name, "model": model_name, "saved_accounts": saved_accounts}
+        sync_state = self.repository.get_sync_state(account["account_id"])
+        return {"connected": True, "provider": account["provider"], "account_id": account["account_id"], "email_address": _masked_email(account["email_address"]), "status": account["status"], "last_error": account["last_error"], "sync": sync_state, "model": model_name, "saved_accounts": saved_accounts}
+
+    def bind_email_account(self, provider: str, email_address: str, authorization_code: str) -> dict[str, Any]:
+        if provider == "qq":
+            if email_address.rsplit("@", 1)[-1].lower() not in {"qq.com", "foxmail.com"}:
+                raise ValueError("QQ 邮箱类型需要使用 @qq.com 或 @foxmail.com 地址")
+            candidate = self._qq_provider_factory(email_address=email_address, authorization_code=authorization_code)
+        elif provider in {"163", "126", "yeah"}:
+            candidate = NetEaseMailProvider(provider_name=provider, email_address=email_address, authorization_code=authorization_code)
+        else:
+            raise ValueError("不支持的邮箱类型")
+        candidate.test_connection()
+        self.repository.save_mail_account(account_id=candidate.account_id, provider=provider, email_address=email_address, encrypted_authorization_code=self.cipher.encrypt(authorization_code))
+        self.provider = candidate
+        self._explicit_provider = False
+        self._rebuild_graph()
+        return self.account_status()
+
+    def bind_qq_account(self, email_address: str, authorization_code: str) -> dict[str, Any]:
+        return self.bind_email_account("qq", email_address, authorization_code)
+
+    def unbind_mail_account(self) -> None:
         account = self.repository.get_mail_account()
         if account is not None:
             self.repository.delete_mail_account(account["account_id"])
-        self.provider = MockMailProvider()
+        self.provider = self._provider_from_saved_account() or MockMailProvider()
         self._explicit_provider = False
         self._rebuild_graph()
+
+    def unbind_qq_account(self) -> None:
+        self.unbind_mail_account()
 
     def test_mail_connection(self) -> dict[str, Any]:
         """验证当前 Provider，但不把测试时间误记为邮件同步时间。"""
 
         if self.repository.get_mail_account() is None:
-            raise ValueError("尚未绑定 QQ 邮箱")
+            raise ValueError("尚未绑定邮箱")
         return self.provider.test_connection()
 
     def sync_messages(self) -> dict[str, Any]:
         account = self.repository.get_mail_account()
         if account is None:
-            raise ValueError("尚未绑定 QQ 邮箱")
+            raise ValueError("尚未绑定邮箱")
         sync_state = self.repository.get_sync_state(account["account_id"]) or {}
         try:
             cursor = sync_state.get("cursor")
@@ -378,7 +394,8 @@ class MailWorkflowService:
     ) -> tuple[dict[str, Any], bool]:
         """Return the workflow state and whether an existing run was reused."""
 
-        if email_id.startswith("qq:"):
+        active_account = self.repository.get_mail_account()
+        if active_account is not None and email_id.startswith(f"{active_account['provider']}:"):
             email = self.repository.get_mail_message(email_id)
         else:
             email = self.provider.get_message(email_id)

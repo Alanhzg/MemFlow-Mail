@@ -1,5 +1,14 @@
 export type Page = "account" | "inbox" | "detail" | "approvals" | "calendar" | "memories" | "trace";
 
+export interface SavedMailAccount {
+  account_id: string;
+  provider: string;
+  email_address: string;
+  status: string;
+  last_error?: string | null;
+  is_active: boolean;
+}
+
 export interface MailAccountStatus {
   connected: boolean;
   provider: string;
