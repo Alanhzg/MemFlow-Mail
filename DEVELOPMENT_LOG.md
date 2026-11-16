@@ -730,3 +730,18 @@
 
 - `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1`：134 项 pytest 全通过，`typecheck` 与生产构建通过。
 - 并发用例前后对比：修复前 4 次发信 / 4 个重复日程，修复后各 1 次。
+
+## 2026-11-16：为全部接口声明响应模型并锁定前后端类型契约
+
+- 24 个路由此前全部返回裸 `dict`，OpenAPI 里没有任何 schema，前端 `types.ts` 只能手写对齐。`f8452c7` 后端新增 `saved_accounts` 而前端类型未同步，就是这条链路漏掉的直接结果。
+- 新增 `app/api_models.py`，为 20 个返回体的路由声明 `response_model`。响应模型统一 `extra="allow"`：后端多返回字段时既不 500 也不被静默丢弃；配合 `response_model_exclude_unset=True` 保持现有返回体格式完全不变。
+- 新增 `tests/test_api_contract.py`，跑完整业务流程记录 36 个接口场景的字段路径与类型，与 `tests/fixtures/api_contract.json` 比对。字段增删或类型变化会变红，可用 `pytest tests/test_api_contract.py --update-contract` 显式更新。
+- 新增 `scripts/export_openapi.py` 导出 `frontend/openapi.json`，并加一条测试校验它与当前后端 schema 一致，防止前端类型来源过期。
+- 前端新增 `npm run types:gen`（`openapi-typescript`）生成 `src/api-types.ts`，并新增 `src/api-contract.check.ts` 做编译期断言：生成类型里的字段若未在 `types.ts` 声明，`tsc` 直接失败并给出字段名。
+- 该断言首次运行即发现 `types.ts` 三处真实缺漏：`ApprovalTask` 缺 `decision`/`created_at`/`updated_at`，`MemoryRecord` 缺 `user_id`/`fingerprint`/`valid_from`/`valid_to`/`created_at`/`updated_at`，`CalendarApproval` 缺 `source_id`/`decision`/`created_at`/`updated_at`，均已补齐。
+
+### 验证
+
+- 反向验证：临时从 `types.ts` 删除 `saved_accounts` 后 `tsc` 报 `Conversion of type 'boolean' to type '{ 前端缺少字段: "saved_accounts" }'`，确认契约断言能拦住同类回归。
+- 加模型前后逐字段对比全部 36 个场景，差异为零，确认没有字段被 `response_model` 丢弃。
+- `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1`：136 项 pytest 全通过，`typecheck` 与生产构建通过。
