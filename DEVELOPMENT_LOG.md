@@ -810,3 +810,16 @@
 - 变异验证：把 `SendOnce` 的「状态未知」分支改成旧实现（只认已发过），`test_unknown_state_blocks_resend` 立即失败，确认测试有效。
 - 修正一条自写测试的时序脆弱性：`purge_send_receipts` 原用 `keep_days=0` 依赖微秒差，改为显式把记录改旧；连续运行三次稳定通过。
 - `scripts/verify.ps1`：ruff 全通过，202 项 pytest 全通过，`typecheck` 与生产构建通过；`npm run test:ui`、`npm run test:e2e` 通过。
+
+## 2026-11-16：清理 data 残留，浏览器测试纳入一键校验
+
+- `data/` 累积了 38 个 pytest 运行目录、17 个演示数据库及其 `-wal/-shm` 附属文件，占用 107 MB，而真实业务库只有 5.5 MB。新增 `scripts/clean_data.ps1`：默认只预览将删除的内容，加 `-Apply` 才执行，且硬编码保护 `memflow_mail.sqlite3` 与 `credential.key`。
+- 执行清理后 `data/` 从 107 MB 降到 5.5 MB，真实库完整性已核对：286 封邮件、44 条运行、33 条审批、60 条记忆、2 个已绑定账户均未受影响。
+- 仍有 13 个目录因 ACL 损坏无法删除（`Get-Acl`、`takeown` 均提示拒绝访问，需管理员权限）。脚本已针对该情况给出明确提示，并说明这些目录不影响应用运行。
+- `scripts/verify.ps1` 增加 `-Full` 开关：默认执行 ruff、pytest、typecheck、build；加 `-Full` 额外运行 `test:ui` 与 `test:e2e`。默认模式会提示「未运行浏览器测试」，避免误以为已覆盖。
+
+### 验证
+
+- `scripts/clean_data.ps1` 预览模式确认将清理 41 个目录、19 个文件、约 100.3 MB，受保护文件在列表中明确标注。
+- 清理后核对真实库各表行数与应用启动均正常。
+- `scripts/verify.ps1`：默认模式六项检查中前四项通过；`-Full` 模式六项全部通过（ruff、202 项 pytest、typecheck、build、test:ui、test:e2e）。

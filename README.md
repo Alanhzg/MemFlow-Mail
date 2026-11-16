@@ -261,7 +261,20 @@ MEMFLOW_DEEPSEEK_MODEL=deepseek-flash
 
 ## 测试与构建
 
+提交前推荐跑一次一键校验，等同于 CI 的 Windows 流程：
+
 ```powershell
+# 静态检查 + 后端测试 + 类型检查 + 生产构建（约 30 秒）
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+
+# 额外运行浏览器冒烟与端到端测试（需要本机 Chrome 或 Edge）
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Full
+```
+
+也可以分开执行：
+
+```powershell
+uv run ruff check app tests scripts
 uv run pytest
 
 Set-Location frontend
@@ -316,6 +329,8 @@ frontend/src/                React 页面、组件、API 封装与样式
 frontend/scripts/            UI 冒烟和浏览器端到端测试
 tests/                       后端与工作流测试
 scripts/evaluate_quality.py  脱敏质量评估工具
+scripts/verify.ps1           一键校验（-Full 含浏览器测试）
+scripts/clean_data.ps1       清理 data/ 下的测试与演示残留（默认预览）
 docs/                        检查报告、优化记录与 README 图片
 DEVELOPMENT_LOG.md           按时间追加的开发日志
 ```
