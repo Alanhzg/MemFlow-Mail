@@ -23,6 +23,7 @@ export interface MailAccountStatus {
     last_error?: string | null;
     last_synced_at?: string | null;
   } | null;
+  saved_accounts?: SavedMailAccount[];
 }
 
 export interface SyncResult {

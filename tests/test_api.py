@@ -113,7 +113,7 @@ def test_unbound_qq_account_status_and_sync_error(tmp_path):
     assert account.status_code == 200
     assert account.json()["connected"] is False
     assert sync.status_code == 409
-    assert sync.json()["detail"] == "尚未绑定 QQ 邮箱"
+    assert sync.json()["detail"] == "尚未绑定邮箱"
 
 
 def test_rejects_non_qq_account_before_connection(tmp_path):
