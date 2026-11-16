@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from email.message import EmailMessage
 import imaplib
-import socket
+from email.message import EmailMessage
 from typing import Any
 
 import pytest
@@ -98,11 +97,18 @@ class FakeQQProvider:
 
     provider_name = "qq"
     account_id = "qq-test-account"
-    last_instance: "FakeQQProvider | None" = None
+    last_instance: FakeQQProvider | None = None
 
-    def __init__(self, *, email_address: str, authorization_code: str) -> None:
+    def __init__(
+        self,
+        *,
+        email_address: str,
+        authorization_code: str,
+        receipts: object | None = None,
+    ) -> None:
         self.email_address = email_address
         self.authorization_code = authorization_code
+        self.receipts = receipts
         self.sent: list[dict[str, Any]] = []
         FakeQQProvider.last_instance = self
 
@@ -238,7 +244,7 @@ def test_binding_qq_hides_pending_mock_approval(tmp_path):
 class FakeSMTP:
     """记录 SMTP 调用，验证连接测试不会误发邮件。"""
 
-    instances: list["FakeSMTP"] = []
+    instances: list[FakeSMTP] = []
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         del args, kwargs
@@ -333,7 +339,7 @@ def test_qq_connection_reports_smtp_timeout_after_imap_succeeds():
     class TimeoutSMTP(FakeSMTP):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             del args, kwargs
-            raise socket.timeout("secret server detail")
+            raise TimeoutError("secret server detail")
 
     provider = QQMailProvider(
         email_address="student@qq.com",

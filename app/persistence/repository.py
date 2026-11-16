@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
@@ -16,7 +16,7 @@ from app.settings import DEFAULT_MEMORY_MIN_SCORE
 def _now() -> str:
     """数据库统一保存带时区的 UTC 时间。"""
 
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _topic_terms(text: str) -> set[str]:
@@ -168,6 +168,16 @@ class SQLiteRepository:
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_messages_internet_id
                 ON mail_messages(account_id, internet_message_id)
                 WHERE internet_message_id IS NOT NULL AND internet_message_id != '';
+
+                CREATE TABLE IF NOT EXISTS send_receipts (
+                    idempotency_key TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    result_json TEXT,
+                    error TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             account_columns = {row["name"] for row in connection.execute("PRAGMA table_info(mail_accounts)").fetchall()}
@@ -230,6 +240,91 @@ class SQLiteRepository:
             """
         )
         connection.execute("DROP TABLE IF EXISTS memories_fts")
+
+    # --- 发信回执：跨进程、跨重启的幂等记录 ---
+
+    def get_send_receipt(self, idempotency_key: str) -> dict[str, Any] | None:
+        """读取发信回执；不存在时返回 ``None``。"""
+
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM send_receipts WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def reserve_send(self, idempotency_key: str, account_id: str) -> bool:
+        """在发送前抢占这次发送，返回是否抢到。
+
+        先写 ``in_progress`` 再发信，进程中途崩溃也会留下痕迹；若先发信
+        再记录，崩溃窗口内重试就会重复发送。``INSERT OR IGNORE`` 让并发
+        调用只有一个能插入成功。
+        """
+
+        now = _now()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT OR IGNORE INTO send_receipts (
+                    idempotency_key, account_id, status, created_at, updated_at
+                ) VALUES (?, ?, 'in_progress', ?, ?)
+                """,
+                (idempotency_key, account_id, now, now),
+            )
+            return cursor.rowcount == 1
+
+    def mark_send_sent(self, idempotency_key: str, result: dict[str, Any]) -> None:
+        """记录发信成功及其回执，供重试时直接复用。"""
+
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE send_receipts
+                SET status='sent', result_json=?, error=NULL, updated_at=?
+                WHERE idempotency_key=?
+                """,
+                (json.dumps(result, ensure_ascii=False), _now(), idempotency_key),
+            )
+
+    def mark_send_failed(self, idempotency_key: str, error: str) -> None:
+        """记录一次「确定没有发出去」的失败，允许之后重试。"""
+
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE send_receipts
+                SET status='failed', error=?, updated_at=?
+                WHERE idempotency_key=? AND status='in_progress'
+                """,
+                (error, _now(), idempotency_key),
+            )
+
+    def reopen_failed_send(self, idempotency_key: str) -> bool:
+        """把一次确定的失败重新标记为进行中，返回是否成功转到该状态。"""
+
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE send_receipts
+                SET status='in_progress', error=NULL, updated_at=?
+                WHERE idempotency_key=? AND status='failed'
+                """,
+                (_now(), idempotency_key),
+            )
+            return cursor.rowcount == 1
+
+    def purge_send_receipts(self, *, keep_days: int = 90) -> int:
+        """清理过期回执，避免这张表随时间无限增长。"""
+
+        cutoff = (
+            datetime.now(UTC) - timedelta(days=keep_days)
+        ).isoformat()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM send_receipts WHERE status='sent' AND updated_at < ?",
+                (cutoff,),
+            )
+            return cursor.rowcount
 
     def save_mail_account(
         self,
@@ -1219,7 +1314,7 @@ class SQLiteRepository:
         relevant: list[dict[str, Any]] = []
         general_preferences: list[dict[str, Any]] = []
         background_rules: list[dict[str, Any]] = []
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for row in rows:
             item = self._memory_row(row)
             structured = item["structured_value"]
@@ -1368,7 +1463,8 @@ class SQLiteRepository:
     def delete_memory(self, memory_id: str) -> None:
         """软删除记忆，保留审计记录但不再参与检索。"""
 
-        current = self.get_memory(memory_id)
+        # 先确认记忆存在：不存在时这里会抛 KeyError，符合调用方预期。
+        self.get_memory(memory_id)
         with self._connect() as connection:
             connection.execute(
                 """

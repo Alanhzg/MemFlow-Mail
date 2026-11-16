@@ -6,18 +6,23 @@ import hashlib
 import imaplib
 import logging
 import re
-import socket
 import smtplib
+import socket
 import ssl
+from collections.abc import Callable
 from email import policy
 from email.message import EmailMessage, Message
 from email.parser import BytesParser
 from email.utils import getaddresses, make_msgid, parsedate_to_datetime
 from html.parser import HTMLParser
-from typing import Any, Callable
+from typing import Any
 
-from app.providers.mail import MailProviderError
-
+from app.providers.mail import (
+    InMemorySendReceipts,
+    MailProviderError,
+    SendOnce,
+    SendReceiptStore,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +211,7 @@ class ImapSmtpMailProvider:
         imap_factory: Callable[..., Any] = imaplib.IMAP4_SSL,
         smtp_factory: Callable[..., Any] = smtplib.SMTP_SSL,
         connection_timeout_seconds: float = 15.0,
+        receipts: SendReceiptStore | None = None,
     ) -> None:
         self.account_id = account_id
         self.email_address = email_address
@@ -218,7 +224,8 @@ class ImapSmtpMailProvider:
         self._imap_factory = imap_factory
         self._smtp_factory = smtp_factory
         self._connection_timeout_seconds = connection_timeout_seconds
-        self._sent: dict[str, dict[str, Any]] = {}
+        # 回执走持久化存储，重启后仍能识别“这封信已经发过”。
+        self._send_once = SendOnce(receipts or InMemorySendReceipts())
 
     def _imap(self):
         client = self._imap_factory(
@@ -411,12 +418,18 @@ class ImapSmtpMailProvider:
     def send_reply(
         self, reply: dict[str, Any], *, idempotency_key: str
     ) -> dict[str, Any]:
-        """发送带原邮件线程头的回复；调用方必须先完成人工审批。"""
+        """发送带原邮件线程头的回复；调用方必须先完成人工审批。
 
-        if idempotency_key in self._sent:
-            return dict(self._sent[idempotency_key])
+        幂等回执在连接 SMTP 之前写入，因此进程中途崩溃也会留下 ``in_progress``
+        记录，重试时会停下来要求人工确认，不会自动重发。
+        """
+
         if reply.get("account_id") != self.account_id:
             raise MailProviderError("审批任务与当前 QQ 邮箱不匹配。", code="account_mismatch")
+        existing = self._send_once.before_send(idempotency_key, self.account_id)
+        if existing is not None:
+            return dict(existing)
+
         message = EmailMessage()
         message["From"] = self.email_address
         message["To"] = reply["to"]
@@ -430,12 +443,22 @@ class ImapSmtpMailProvider:
         if references:
             message["References"] = " ".join(references)
         message.set_content(reply["body"])
+
         client = None
         try:
             client = self._smtp()
+        except Exception as exc:
+            # 连 SMTP 都没连上，可以确定没有发出，允许重试。
+            self._send_once.mark_failed(idempotency_key, type(exc).__name__)
+            raise self._safe_error(exc, "发信") from exc
+
+        try:
             refused = client.send_message(message)
             if refused:
-                raise MailProviderError(f"{self.display_name}拒绝了部分收件人。", code="recipient_refused")
+                # 部分收件人被拒，但连接与投递已经发生，属于状态未知。
+                raise MailProviderError(
+                    f"{self.display_name}拒绝了部分收件人。", code="recipient_refused"
+                )
             result = {
                 "provider": self.provider_name,
                 "executed": True,
@@ -443,9 +466,10 @@ class ImapSmtpMailProvider:
                 "message_id": message["Message-ID"],
                 "idempotency_key": idempotency_key,
             }
-            self._sent[idempotency_key] = result
+            self._send_once.mark_sent(idempotency_key, result)
             return dict(result)
         except MailProviderError:
+            # 已进入投递阶段，回执保持 in_progress：重试时会要求人工确认。
             raise
         except Exception as exc:
             raise self._safe_error(exc, "发信") from exc

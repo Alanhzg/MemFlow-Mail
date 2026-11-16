@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import os
-import time
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from threading import Lock
-from typing import Any, Callable
+from typing import Any
 from uuid import uuid4
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -20,19 +20,17 @@ from app.mock_model import MockModel
 from app.persistence import SQLiteRepository
 from app.providers import (
     CalendarProvider,
-    CalendarProviderError,
     MailProvider,
     MailProviderError,
     MockCalendarProvider,
     MockMailProvider,
-    QQMailProvider,
     NetEaseMailProvider,
+    QQMailProvider,
 )
 from app.schemas import ApprovalDecision
 from app.security import redact_sensitive
 from app.security_credentials import CredentialCipher
 from app.settings import DEFAULT_MEMORY_MIN_SCORE, Settings
-
 
 QQProviderFactory = Callable[..., MailProvider]
 
@@ -75,7 +73,9 @@ class MailWorkflowService:
         self.settings = Settings()
         self.model = model or MockModel()
         self._explicit_provider = provider is not None
-        self.provider = provider or self._provider_from_saved_account() or MockMailProvider()
+        self.provider = (
+            provider or self._provider_from_saved_account() or self._mock_provider()
+        )
         self.calendar_provider = calendar_provider or MockCalendarProvider(
             self.repository.list_calendar_events()
         )
@@ -89,6 +89,11 @@ class MailWorkflowService:
         self.checkpointer = SqliteSaver(self._checkpoint_connection)
         self._rebuild_graph()
 
+    def _mock_provider(self) -> MockMailProvider:
+        """Mock Provider 也接持久化回执，行为与真实邮箱一致。"""
+
+        return MockMailProvider(receipts=self.repository)
+
     def _provider_from_saved_account(self) -> MailProvider | None:
         account = self.repository.get_mail_account()
         if account is None:
@@ -96,9 +101,18 @@ class MailWorkflowService:
         secret = self.cipher.decrypt(account["encrypted_authorization_code"])
         provider = account["provider"]
         if provider in {"163", "126", "yeah"}:
-            return NetEaseMailProvider(provider_name=provider, email_address=account["email_address"], authorization_code=secret)
+            return NetEaseMailProvider(
+                provider_name=provider,
+                email_address=account["email_address"],
+                authorization_code=secret,
+                receipts=self.repository,
+            )
         if provider == "qq":
-            return self._qq_provider_factory(email_address=account["email_address"], authorization_code=secret)
+            return self._qq_provider_factory(
+                email_address=account["email_address"],
+                authorization_code=secret,
+                receipts=self.repository,
+            )
         return None
 
     def _rebuild_graph(self) -> None:
@@ -179,9 +193,18 @@ class MailWorkflowService:
         if provider == "qq":
             if email_address.rsplit("@", 1)[-1].lower() not in {"qq.com", "foxmail.com"}:
                 raise ValueError("QQ 邮箱类型需要使用 @qq.com 或 @foxmail.com 地址")
-            candidate = self._qq_provider_factory(email_address=email_address, authorization_code=authorization_code)
+            candidate = self._qq_provider_factory(
+                email_address=email_address,
+                authorization_code=authorization_code,
+                receipts=self.repository,
+            )
         elif provider in {"163", "126", "yeah"}:
-            candidate = NetEaseMailProvider(provider_name=provider, email_address=email_address, authorization_code=authorization_code)
+            candidate = NetEaseMailProvider(
+                provider_name=provider,
+                email_address=email_address,
+                authorization_code=authorization_code,
+                receipts=self.repository,
+            )
         else:
             raise ValueError("不支持的邮箱类型")
         candidate.test_connection()
@@ -198,7 +221,7 @@ class MailWorkflowService:
         account = self.repository.get_mail_account()
         if account is not None:
             self.repository.delete_mail_account(account["account_id"])
-        self.provider = self._provider_from_saved_account() or MockMailProvider()
+        self.provider = self._provider_from_saved_account() or self._mock_provider()
         self._explicit_provider = False
         self._rebuild_graph()
 
@@ -628,7 +651,7 @@ class MailWorkflowService:
     def close(self) -> None:
         self._checkpoint_connection.close()
 
-    def __enter__(self) -> "MailWorkflowService":
+    def __enter__(self) -> MailWorkflowService:
         return self
 
     def __exit__(self, *_: object) -> None:
