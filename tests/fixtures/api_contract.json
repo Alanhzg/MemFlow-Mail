@@ -375,7 +375,8 @@
       "model": "str",
       "provider": "str",
       "stage": "str",
-      "status": "str"
+      "status": "str",
+      "timezone": "str"
     },
     "status": 200
   },

@@ -761,3 +761,18 @@
 - 新增 `tests/test_pagination.py` 共 9 项，覆盖分页形状、跨页不重叠、末页 `has_more`、`limit`/`offset` 边界 422、摘要不含 `state` 且详情保留完整状态。
 - `scripts/verify.ps1`：145 项 pytest 全通过，`typecheck` 与生产构建通过。
 - `npm run test:ui` 与 `npm run test:e2e`：浏览器冒烟与完整流程均通过。
+
+## 2026-11-16：合并两套日期解析、集中时区配置并修正 CORS 方法
+
+- `app/tasks.py` 与 `app/nodes.py` 各有一套中文日期解析，规则并不一致：只有前者支持「本周/下周」，只有后者支持「今天」，后者还不处理「没写年份但日期已过去」的情况。新增 `app/chinese_datetime.py` 统一日期词表、时区基准与时段换算，两边只保留各自的扫描方式。
+- 合并过程中发现一处真实缺陷：`(?:本周|下周)?(?:周|星期)` 这个写法里，前缀匹配成功后紧跟的 `周|星期` 无法再匹配，「下周三」被静默截断成「周三」，于是被算成本周。以 2026-09-30（周三）为基准，`下周三` 返回当天而不是 10 月 7 日。改为 `(本|下)?` 后修复，并加测试锁住。
+- 时区从 5 处字面量收敛到 `MEMFLOW_TIMEZONE` 配置，`GET /api/health` 增加 `timezone` 字段便于确认生效值。
+- CORS 的 `allow_methods` 原为 `["GET", "POST"]`，但接口实际使用 PATCH 与 DELETE（记忆修改/删除、邮箱解绑）。经 Vite 代理时因同源而被掩盖，直接跨域调用会在预检阶段失败。改为读取 `MEMFLOW_CORS_METHODS`，默认放行四种方法。
+
+### 验证
+
+- 新增 `tests/test_chinese_datetime.py` 共 43 项：绝对/相对日期、时段换算、非法时间、内联解析、`find_date_text` 原文保留，以及「待办与日程对『下周三』必须给出一致结果」。
+- 新增 CORS 预检测试（PATCH/DELETE 必须被放行）与健康检查时区测试。
+- `scripts/verify.ps1`：190 项 pytest 全通过，`typecheck` 与生产构建通过。
+- `npm run test:ui`、`npm run test:e2e` 通过。
+- 重构后既有 145 项测试未作修改即全部通过，确认没有改变原有行为。

@@ -253,6 +253,8 @@ MEMFLOW_DEEPSEEK_MODEL=deepseek-flash
 | `MEMFLOW_DEEPSEEK_MODEL` | `deepseek-flash` | 草稿模型名称 |
 | `MEMFLOW_DEEPSEEK_TIMEOUT_SECONDS` | `45` | 请求超时秒数 |
 | `MEMFLOW_MEMORY_MIN_SCORE` | `1.25` | 强相关记忆最低分 |
+| `MEMFLOW_TIMEZONE` | `Asia/Shanghai` | 待办与日程的时间解析基准 |
+| `MEMFLOW_CORS_METHODS` | `GET,POST,PATCH,DELETE` | 允许跨域的 HTTP 方法 |
 | `MEMFLOW_CORS_ORIGINS` | 本地 5173 地址 | 允许的前端来源 |
 
 完整模板见 [`.env.example`](.env.example)。

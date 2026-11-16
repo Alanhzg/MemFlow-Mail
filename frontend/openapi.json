@@ -938,13 +938,18 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
           }
         },
         "required": [
           "status",
           "stage",
           "provider",
-          "model"
+          "model",
+          "timezone"
         ],
         "title": "HealthResponse",
         "type": "object"

@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
+from app.chinese_datetime import DEFAULT_TIMEZONE
 from app.schemas import ApprovalDecision
 
 
@@ -74,7 +75,7 @@ class CalendarEventInput(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     start_at: datetime
     end_at: datetime
-    timezone: str = "Asia/Shanghai"
+    timezone: str = DEFAULT_TIMEZONE
     attendees: list[str] = Field(default_factory=list, max_length=50)
     description: str = Field(default="", max_length=2000)
 

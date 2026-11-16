@@ -658,6 +658,8 @@ export interface components {
             stage: string;
             /** Status */
             status: string;
+            /** Timezone */
+            timezone: string;
         } & {
             [key: string]: unknown;
         };

@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from typing import Any
-from zoneinfo import ZoneInfo
+
+from app.chinese_datetime import local_timezone
 
 
 _RANKS = {"low": 0, "normal": 1, "high": 2, "urgent": 3}
@@ -36,7 +37,7 @@ def assess_email_priority(
         priority = "urgent"
         reasons.append({"code": "URGENT_LANGUAGE", "label": "来信包含明确紧急表达"})
 
-    local_today = today or datetime.now(ZoneInfo("Asia/Shanghai")).date()
+    local_today = today or datetime.now(local_timezone()).date()
     due_dates: list[date] = []
     for task in state.get("detected_tasks", []):
         try:

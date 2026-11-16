@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Callable
-from zoneinfo import ZoneInfo
 
 from langgraph.types import interrupt
 
+from app.chinese_datetime import base_datetime, local_timezone, parse_datetime_in_text
 from app.mock_data import MOCK_MEMORIES
 from app.mock_model import MockModel
 from app.risk import has_high_risk_content
@@ -179,57 +179,13 @@ def suggest_calendar(state: MailAgentState) -> dict[str, Any]:
             "trace_events": _event("suggest_calendar", detected=False),
         }
 
-    timezone = ZoneInfo("Asia/Shanghai")
-    received_at = email.get("received_at")
-    try:
-        base = datetime.fromisoformat(received_at).astimezone(timezone) if received_at else datetime.now(timezone)
-    except (TypeError, ValueError):
-        base = datetime.now(timezone)
-
-    period = ""
-    date_parts: tuple[int, int, int] | None = None
-    time_parts: tuple[int, int] | None = None
-    absolute = re.search(
-        r"(?:(20\d{2})[年\-/])?(\d{1,2})[月\-/](\d{1,2})日?"
-        r"[^\d]{0,12}?(上午|下午|晚上)?\s*(\d{1,2})(?::|点)(\d{1,2})?",
-        text,
-    )
-    if absolute:
-        year = int(absolute.group(1) or base.year)
-        date_parts = (year, int(absolute.group(2)), int(absolute.group(3)))
-        period = absolute.group(4) or ""
-        time_parts = (int(absolute.group(5)), int(absolute.group(6) or 0))
-    else:
-        relative = re.search(
-            r"(明天|后天)[^\d]{0,12}?(上午|下午|晚上)?\s*(\d{1,2})(?::|点)(\d{1,2})?",
-            text,
-        )
-        if relative:
-            target = base + timedelta(days=1 if relative.group(1) == "明天" else 2)
-            date_parts = (target.year, target.month, target.day)
-            period = relative.group(2) or ""
-            time_parts = (int(relative.group(3)), int(relative.group(4) or 0))
-
-    if date_parts is None or time_parts is None:
+    base = base_datetime(email)
+    start_at = parse_datetime_in_text(text, base)
+    if start_at is None:
         return {
             "calendar_suggestion": {},
             "trace_events": _event(
                 "suggest_calendar", detected=False, reason="missing_explicit_datetime"
-            ),
-        }
-
-    hour, minute = time_parts
-    if period in {"下午", "晚上"} and hour < 12:
-        hour += 12
-    if period == "上午" and hour == 12:
-        hour = 0
-    try:
-        start_at = datetime(*date_parts, hour, minute, tzinfo=timezone)
-    except ValueError:
-        return {
-            "calendar_suggestion": {},
-            "trace_events": _event(
-                "suggest_calendar", detected=False, reason="invalid_datetime"
             ),
         }
     duration_match = re.search(r"(\d+)\s*(分钟|小时)", text)
@@ -246,7 +202,7 @@ def suggest_calendar(state: MailAgentState) -> dict[str, Any]:
             "title": email.get("subject") or "邮件日程",
             "start_at": start_at.isoformat(),
             "end_at": (start_at + timedelta(minutes=duration)).isoformat(),
-            "timezone": "Asia/Shanghai",
+            "timezone": local_timezone().key,
             "attendees": [email.get("from")] if email.get("from") else [],
             "description": f"根据邮件建议创建；来源：{email.get('from', '未知发件人')}",
         },

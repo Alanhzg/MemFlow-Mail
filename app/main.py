@@ -40,6 +40,7 @@ from app.api_models import (
     MessagePageResponse,
     StartRunResponse,
 )
+from app.chinese_datetime import local_timezone
 from app.deepseek_model import DeepSeekModel, ModelProviderError
 from app.mock_model import MockModel
 from app.providers import CalendarProviderError, MailProviderError
@@ -106,7 +107,9 @@ def create_app(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list(),
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        # PATCH 与 DELETE 也在使用（记忆修改/删除、邮箱解绑），
+        # 只放行 GET/POST 会让直接跨域调用在预检阶段失败。
+        allow_methods=settings.cors_method_list(),
         allow_headers=["Content-Type"],
     )
 
@@ -124,6 +127,7 @@ def create_app(
             "stage": "4",
             "provider": str(account["provider"]),
             "model": getattr(service.model, "provider_name", "mock"),
+            "timezone": local_timezone().key,
         }
 
     @application.get(

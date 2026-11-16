@@ -26,6 +26,7 @@ class HealthResponse(BaseModel):
     stage: str
     provider: str
     model: str
+    timezone: str
 
 
 class SavedMailAccountResponse(BaseModel):

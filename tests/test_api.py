@@ -23,6 +23,7 @@ def test_health_and_mock_messages(tmp_path):
         "stage": "4",
         "provider": "mock",
         "model": "mock",
+        "timezone": "Asia/Shanghai",
     }
     assert messages.status_code == 200
     assert messages.json()["total"] == 4
@@ -312,3 +313,37 @@ def test_messages_support_search_and_pagination(tmp_path):
     assert second_page.json()["has_more"] is False
     assert [item["message_id"] for item in by_subject.json()["items"]] == ["mock-001"]
     assert [item["message_id"] for item in by_sender.json()["items"]] == ["mock-001"]
+
+
+def test_cors_allows_every_method_the_api_actually_uses(tmp_path):
+    """PATCH/DELETE 也在使用，预检必须放行，否则跨域直接失败。"""
+
+    with TestClient(create_app(tmp_path / "cors.sqlite3")) as client:
+        allowed = client.options(
+            "/api/memories/mem-001",
+            headers={
+                "Origin": "http://127.0.0.1:5173",
+                "Access-Control-Request-Method": "PATCH",
+            },
+        )
+        deleted = client.options(
+            "/api/mail/account",
+            headers={
+                "Origin": "http://127.0.0.1:5173",
+                "Access-Control-Request-Method": "DELETE",
+            },
+        )
+
+    assert allowed.status_code == 200
+    assert "PATCH" in allowed.headers["access-control-allow-methods"]
+    assert deleted.status_code == 200
+    assert "DELETE" in deleted.headers["access-control-allow-methods"]
+
+
+def test_health_reports_configured_timezone(tmp_path):
+    """时区集中到配置后，健康检查应能反映当前生效的时区。"""
+
+    with TestClient(create_app(tmp_path / "tz.sqlite3")) as client:
+        payload = client.get("/api/health").json()
+
+    assert payload["timezone"] == "Asia/Shanghai"
