@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import timedelta
-from typing import Any, Callable
+from typing import Any
 
 from langgraph.types import interrupt
 
 from app.chinese_datetime import base_datetime, local_timezone, parse_datetime_in_text
 from app.mock_data import MOCK_MEMORIES
 from app.mock_model import MockModel
-from app.risk import has_high_risk_content
-from app.providers.mail import MailProvider, MockMailProvider
 from app.priority import assess_email_priority
+from app.providers.mail import MailProvider, MockMailProvider
+from app.risk import has_high_risk_content
 from app.schemas import ApprovalDecision
 from app.state import MailAgentState
 from app.tasks import extract_email_tasks

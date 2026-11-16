@@ -7,7 +7,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.chinese_datetime import DEFAULT_TIMEZONE
 
-
 DEFAULT_MEMORY_MIN_SCORE = 1.25
 
 

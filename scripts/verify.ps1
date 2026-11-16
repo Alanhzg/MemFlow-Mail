@@ -7,6 +7,10 @@ Set-Location $root
 
 $failed = @()
 
+Write-Host "==> 静态检查 (ruff)" -ForegroundColor Cyan
+uv run ruff check app tests scripts
+if ($LASTEXITCODE -ne 0) { $failed += "ruff" }
+
 Write-Host "==> 后端测试 (pytest)" -ForegroundColor Cyan
 uv run pytest -p no:cacheprovider
 if ($LASTEXITCODE -ne 0) { $failed += "pytest" }

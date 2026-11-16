@@ -1,6 +1,7 @@
 """最小邮件工作流的 LangGraph 构建。LangGraph construction for the minimal workflow."""
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph

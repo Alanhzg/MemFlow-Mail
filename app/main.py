@@ -8,20 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api_schemas import (
-    ApprovalRequest,
-    CalendarDecisionRequest,
-    CalendarProposalRequest,
-    MemoryCreateRequest,
-    MemoryUpdateRequest,
-    MailAccountBindRequest,
-    MailAccountActivateRequest,
-    StartRunRequest,
-)
 from app.api_models import (
     AgentRunPageResponse,
     AgentRunResponse,
@@ -33,13 +22,22 @@ from app.api_models import (
     HealthResponse,
     MailAccountStatusResponse,
     MailConnectionTestResponse,
-    MailMessageResponse,
     MailSyncResultResponse,
     MemoryPageResponse,
     MemoryRecordResponse,
     MessagePageResponse,
     StartRunResponse,
     SummaryResponse,
+)
+from app.api_schemas import (
+    ApprovalRequest,
+    CalendarDecisionRequest,
+    CalendarProposalRequest,
+    MailAccountActivateRequest,
+    MailAccountBindRequest,
+    MemoryCreateRequest,
+    MemoryUpdateRequest,
+    StartRunRequest,
 )
 from app.chinese_datetime import local_timezone
 from app.deepseek_model import DeepSeekModel, ModelProviderError

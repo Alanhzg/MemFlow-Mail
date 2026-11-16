@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-
 _DIRECT_TRANSFER = re.compile(
     r"(?:请(?:将|把|向|尽快|立即|转账)|需要|务必).{0,20}转账"
 )

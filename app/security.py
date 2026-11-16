@@ -2,7 +2,6 @@
 
 import re
 
-
 _EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
 _SECRET_PATTERN = re.compile(
     r"(?i)\b(password|token|authorization|auth_code)\b\s*[:=]\s*[^\s,;]+"

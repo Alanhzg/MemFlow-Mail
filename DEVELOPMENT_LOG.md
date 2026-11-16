@@ -794,3 +794,19 @@
 - 跨页徽标验证：制造一条待审批任务后，在审批、收件箱、日历、长期记忆四个页面读取徽标，均为 `1`；该断言已加入 `npm run test:e2e` 作为永久回归。
 - 新增 `tests/test_summary.py` 4 项：初始为零、与列表口径一致、审批后归零、响应体显著小于完整列表。
 - `scripts/verify.ps1`：194 项 pytest 全通过，`typecheck` 与生产构建通过；`npm run test:ui`、`npm run test:e2e` 通过。
+
+## 2026-11-16：发信幂等落盘，并接入 ruff 静态检查
+
+- 发信幂等原本是 `ImapSmtpMailProvider._sent` 一个内存字典：进程重启即失效，而且会随时间无界增长。审批层的数据库原子占用只挡并发，重启后重复提交仍可能再发一封。
+- 新增 `send_receipts` 表与五个仓储方法（读取、抢占、标记成功、标记失败、重新打开失败）。回执在**连接 SMTP 之前**写入 `in_progress`，因此崩溃也会留痕；若先发信再记录，崩溃窗口内重试就会重复投递。
+- 新增 `SendOnce`，两条规则：已有成功回执直接复用；上一次发送没有结论（`in_progress`）时拒绝重发，提示用户到「已发送」中人工确认。无法确定是否投递时，停下来比重复发送更可取。
+- 失败分两类：连 SMTP 都没成功属于「确定没发出」，标记 `failed` 允许重试；已进入投递阶段后出错则保持 `in_progress`，不自动重试。`MockMailProvider` 同样接入，行为与真实邮箱一致。
+- `SQLiteRepository` 本身满足回执存储协议，由 `MailWorkflowService` 注入到各 Provider 构造函数；`purge_send_receipts` 清理 90 天前的成功回执，避免表无限增长。
+- 接入 `ruff`：在 `pyproject.toml` 固定规则集（E4/E7/E9/F/I/UP/B/SIM，忽略 E501、B904、SIM105），自动修复 44 处导入顺序、过时写法与未使用导入，并手写一处带副作用的调用（`delete_memory` 里的存在性校验不能被删）。`scripts/verify.ps1` 与 CI 流程都加入 `ruff check`。
+
+### 验证
+
+- 新增 `tests/test_send_idempotency.py` 8 项：跨 Provider 实例复用回执、回执真实落盘、状态未知拒绝重发、确定失败可重试、账户不匹配不写回执、并发抢占只成功一次、清理只针对过期成功回执、服务重启后重复审批只发一封。
+- 变异验证：把 `SendOnce` 的「状态未知」分支改成旧实现（只认已发过），`test_unknown_state_blocks_resend` 立即失败，确认测试有效。
+- 修正一条自写测试的时序脆弱性：`purge_send_receipts` 原用 `keep_days=0` 依赖微秒差，改为显式把记录改旧；连续运行三次稳定通过。
+- `scripts/verify.ps1`：ruff 全通过，202 项 pytest 全通过，`typecheck` 与生产构建通过；`npm run test:ui`、`npm run test:e2e` 通过。

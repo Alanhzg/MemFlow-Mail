@@ -8,7 +8,6 @@ from typing import Any
 
 from app.chinese_datetime import base_datetime, find_date_text, parse_date
 
-
 _REQUEST_MARKERS = re.compile(
     r"(?:请(?:你|您)?|麻烦(?:你|您)?|需要(?:你|您)?|务必|请于|please|could you|can you|need you to)",
     re.IGNORECASE,

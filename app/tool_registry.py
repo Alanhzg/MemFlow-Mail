@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 TOOL_REGISTRY: dict[str, dict[str, Any]] = {
     "memory.search": {
         "label": "检索相关记忆",

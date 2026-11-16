@@ -14,7 +14,6 @@ from app.mock_model import MockModel
 from app.persistence import SQLiteRepository
 from app.settings import Settings
 
-
 MEMORIES = [
     (
         "teacher", "回复老师时说明项目交付日期", {"contact": "teacher@example.com"},
@@ -115,9 +114,8 @@ def audit_local_copy(source: Path, target: Path, min_score: float) -> None:
     if not source.is_file():
         raise FileNotFoundError(source)
     source_uri = f"file:{source.resolve().as_posix()}?mode=ro"
-    with closing(sqlite3.connect(source_uri, uri=True)) as original:
-        with closing(sqlite3.connect(target)) as snapshot:
-            original.backup(snapshot)
+    with closing(sqlite3.connect(source_uri, uri=True)) as original, closing(sqlite3.connect(target)) as snapshot:
+        original.backup(snapshot)
     repository = SQLiteRepository(target, memory_min_score=min_score)
     with closing(sqlite3.connect(target)) as connection:
         rows = connection.execute("SELECT message_json FROM mail_messages").fetchall()

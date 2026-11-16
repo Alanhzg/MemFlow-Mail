@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 
 from app.mock_model import MockModel
 from app.schemas import DraftResult
-
 
 logger = logging.getLogger(__name__)
 

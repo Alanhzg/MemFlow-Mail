@@ -8,7 +8,6 @@ from typing import Any
 
 from app.chinese_datetime import local_timezone
 
-
 _RANKS = {"low": 0, "normal": 1, "high": 2, "urgent": 3}
 
 

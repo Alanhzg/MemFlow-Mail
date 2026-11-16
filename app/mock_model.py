@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.schemas import DraftResult, TriageResult
 from app.risk import has_high_risk_content
+from app.schemas import DraftResult, TriageResult
 
 
 class MockModel:
