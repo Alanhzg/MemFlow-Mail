@@ -1,4 +1,4 @@
-import type { AgentRun, MailMessage } from "../types";
+import type { AgentRunSummary, MailMessage } from "../types";
 import Badge from "../components/Badge";
 
 export default function MailDetailPanel({
@@ -15,7 +15,7 @@ export default function MailDetailPanel({
   messages: MailMessage[];
   selectedEmailId: string;
   selectedMessage?: MailMessage;
-  selectedEmailRun?: AgentRun;
+  selectedEmailRun?: AgentRunSummary;
   busy: boolean;
   onSelect: (messageId: string) => void;
   onStart: () => Promise<void>;

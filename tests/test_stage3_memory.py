@@ -175,7 +175,7 @@ def test_memory_crud_api(tmp_path):
 
         deleted = client.delete(f"/api/memories/{memory_id}")
         assert deleted.status_code == 204
-        visible_ids = {item["memory_id"] for item in client.get("/api/memories").json()}
+        visible_ids = {item["memory_id"] for item in client.get("/api/memories").json()["items"]}
         assert memory_id not in visible_ids
 
 

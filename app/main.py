@@ -23,6 +23,7 @@ from app.api_schemas import (
     StartRunRequest,
 )
 from app.api_models import (
+    AgentRunPageResponse,
     AgentRunResponse,
     ApprovalTaskResponse,
     CalendarApprovalResponse,
@@ -34,6 +35,7 @@ from app.api_models import (
     MailConnectionTestResponse,
     MailMessageResponse,
     MailSyncResultResponse,
+    MemoryPageResponse,
     MemoryRecordResponse,
     MessagePageResponse,
     StartRunResponse,
@@ -239,11 +241,15 @@ def create_app(
     @application.get(
         "/api/runs",
         tags=["workflow"],
-        response_model=list[AgentRunResponse],
+        response_model=AgentRunPageResponse,
         response_model_exclude_unset=True,
     )
-    def list_runs(request: Request) -> list[dict[str, Any]]:
-        return _service(request).repository.list_runs()
+    def list_runs(
+        request: Request,
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> dict[str, Any]:
+        return _service(request).list_runs(offset=offset, limit=limit)
 
     @application.get(
         "/api/runs/{thread_id}",
@@ -288,11 +294,15 @@ def create_app(
     @application.get(
         "/api/memories",
         tags=["memory"],
-        response_model=list[MemoryRecordResponse],
+        response_model=MemoryPageResponse,
         response_model_exclude_unset=True,
     )
-    def list_memories(request: Request) -> list[dict[str, Any]]:
-        return _service(request).list_memories()
+    def list_memories(
+        request: Request,
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=50, ge=1, le=200),
+    ) -> dict[str, Any]:
+        return _service(request).list_memories(offset=offset, limit=limit)
 
     @application.post(
         "/api/memories",

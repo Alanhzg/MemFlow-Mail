@@ -1,4 +1,4 @@
-import type { AgentRun, TraceEvent } from "../types";
+import type { AgentRun, AgentRunSummary, TraceEvent } from "../types";
 import { classificationLabel, nodeLabel, priorityLabel, riskLabel, statusLabel } from "../labels";
 import Badge from "../components/Badge";
 import Icon from "../components/Icon";
@@ -29,15 +29,22 @@ function eventDescription(event: TraceEvent) {
 
 export default function TracePanel({
   runs,
+  total,
+  loading,
   selectedRunId,
   selectedRun,
   onSelect,
+  onLoadMore,
 }: {
-  runs: AgentRun[];
+  runs: AgentRunSummary[];
+  total: number;
+  loading: boolean;
   selectedRunId: string;
   selectedRun?: AgentRun;
   onSelect: (threadId: string) => void;
+  onLoadMore: () => Promise<void>;
 }) {
+  const hasMore = runs.length < total;
   const email = selectedRun?.state.email as { subject?: string; from?: string; from_name?: string } | undefined;
   const trace = selectedRun?.state.trace_events ?? [];
   const triage = trace.find((event) => event.node === "triage_email");
@@ -47,7 +54,8 @@ export default function TracePanel({
   const plan = selectedRun?.state.plan;
 
   return <section className="panel trace-panel">
-    <div className="section-heading"><div><h2>执行轨迹</h2><p>展示可审计的输入、路由依据和结果，不展示模型隐藏思维链。</p></div><select value={selectedRunId} onChange={(event) => onSelect(event.target.value)}>{runs.map((run) => { const runEmail = run.state.email as { subject?: string } | undefined; return <option key={run.thread_id} value={run.thread_id}>{runEmail?.subject ?? run.email_id} · {formatTime(run.updated_at)}</option>; })}</select></div>
+    <div className="section-heading"><div><h2>执行轨迹</h2><p>展示可审计的输入、路由依据和结果，不展示模型隐藏思维链。</p></div><select value={selectedRunId} onChange={(event) => onSelect(event.target.value)}>{runs.map((run) => <option key={run.thread_id} value={run.thread_id}>{run.email_subject ?? run.email_id} · {formatTime(run.updated_at)}</option>)}</select></div>
+    {hasMore && <div className="actions"><button className="secondary" disabled={loading} onClick={() => void onLoadMore()}>{loading ? "加载中…" : `加载更早的运行记录（还有 ${total - runs.length} 条）`}</button></div>}
     {!selectedRun ? <div className="empty">尚无运行记录</div> : <>
       <div className="trace-overview">
         <div><span>邮件主题</span><strong>{email?.subject ?? selectedRun.email_id}</strong><small>{email?.from_name || email?.from || "未知发件人"}</small></div>

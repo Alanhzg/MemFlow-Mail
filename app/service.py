@@ -274,12 +274,19 @@ class MailWorkflowService:
             "has_more": offset + len(items) < total,
         }
 
-    def list_memories(self) -> list[dict[str, Any]]:
-        """读取当前邮箱可见的账户级和全局记忆。"""
+    def list_memories(self, *, offset: int = 0, limit: int = 50) -> dict[str, Any]:
+        """分页读取当前邮箱可见的账户级和全局记忆。"""
 
         account = self.repository.get_mail_account()
         account_id = account["account_id"] if account else "account-mock"
-        return self.repository.list_memories(account_id=account_id)
+        return self.repository.list_memories_page(
+            account_id=account_id, offset=offset, limit=limit
+        )
+
+    def list_runs(self, *, offset: int = 0, limit: int = 20) -> dict[str, Any]:
+        """分页读取运行记录，避免每次请求返回全部状态快照。"""
+
+        return self.repository.list_runs_page(offset=offset, limit=limit)
 
     def retrieve_memories(
         self,

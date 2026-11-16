@@ -1,12 +1,14 @@
 import type {
   AgentRun,
+  AgentRunPage,
   ApprovalDecision,
   ApprovalTask,
   CalendarApproval,
   CalendarEvent,
   MailAccountStatus,
-  MessagePage,
+  MemoryPage,
   MemoryRecord,
+  MessagePage,
   SyncResult,
 } from "./types";
 
@@ -65,9 +67,11 @@ export const api = {
     });
     return request<MessagePage>(`/api/messages?${parameters.toString()}`);
   },
-  runs: () => request<AgentRun[]>("/api/runs"),
+  runs: (offset = 0, limit = 20) =>
+    request<AgentRunPage>(`/api/runs?offset=${offset}&limit=${limit}`),
   approvals: () => request<ApprovalTask[]>("/api/approvals"),
-  memories: () => request<MemoryRecord[]>("/api/memories"),
+  memories: (offset = 0, limit = 50) =>
+    request<MemoryPage>(`/api/memories?offset=${offset}&limit=${limit}`),
   createMemory: (memoryType: "semantic" | "procedural", content: string, scope: "account" | "global") =>
     request<MemoryRecord>("/api/memories", {
       method: "POST",
@@ -109,6 +113,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ decision, event: calendarEventInput(event), feedback }),
     }),
+  run: (threadId: string) => request<AgentRun>(`/api/runs/${threadId}`),
   startRun: (emailId: string, reprocess = false) =>
     request<AgentRun>("/api/runs", {
       method: "POST",

@@ -12,6 +12,7 @@ import MemoryPanel from "./pages/MemoryPanel";
 import TracePanel from "./pages/TracePanel";
 import type {
   AgentRun,
+  AgentRunSummary,
   ApprovalTask,
   CalendarApproval,
   CalendarEvent,
@@ -50,11 +51,16 @@ export default function App() {
   const appliedMessageQueryRef = useRef("");
   const [messageLoading, setMessageLoading] = useState(false);
   const [account, setAccount] = useState<MailAccountStatus>({ connected: false, provider: "mock" });
-  const [runs, setRuns] = useState<AgentRun[]>([]);
+  const [runs, setRuns] = useState<AgentRunSummary[]>([]);
+  const [runDetails, setRunDetails] = useState<Record<string, AgentRun>>({});
+  const [runTotal, setRunTotal] = useState(0);
+  const [runLoading, setRunLoading] = useState(false);
   const [approvals, setApprovals] = useState<ApprovalTask[]>([]);
   const [calendarApprovals, setCalendarApprovals] = useState<CalendarApproval[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
+  const [memoryTotal, setMemoryTotal] = useState(0);
+  const [memoryLoading, setMemoryLoading] = useState(false);
   const [selectedEmailId, setSelectedEmailId] = useState("");
   const [selectedRunId, setSelectedRunId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,9 +87,11 @@ export default function App() {
       ]);
       setAccount(nextAccount);
       setMessagePage(nextMessages);
-      setRuns(nextRuns);
+      setRuns(nextRuns.items);
+      setRunTotal(nextRuns.total);
       setApprovals(nextApprovals);
-      setMemories(nextMemories);
+      setMemories(nextMemories.items);
+      setMemoryTotal(nextMemories.total);
       setCalendarApprovals(nextCalendarApprovals);
       setCalendarEvents(nextCalendarEvents);
       setSelectedEmailId((current) =>
@@ -92,9 +100,9 @@ export default function App() {
           : nextMessages.items[0]?.message_id || "",
       );
       setSelectedRunId((current) =>
-        nextRuns.some((run) => run.thread_id === current)
+        nextRuns.items.some((run) => run.thread_id === current)
           ? current
-          : nextRuns[0]?.thread_id || "",
+          : nextRuns.items[0]?.thread_id || "",
       );
       setError("");
       if (showFeedback) {
@@ -115,14 +123,32 @@ export default function App() {
     () => messages.find((message) => message.message_id === selectedEmailId),
     [messages, selectedEmailId],
   );
-  const selectedRun = useMemo(
-    () => runs.find((run) => run.thread_id === selectedRunId),
-    [runs, selectedRunId],
-  );
-  const selectedEmailRun = useMemo(
-    () => runs.find((run) => run.email_id === selectedEmailId),
+  // 列表只返回摘要，实际用到的运行记录按 thread_id 单独取完整状态。
+  const loadRunDetail = useCallback(async (threadId: string) => {
+    if (!threadId) return;
+    try {
+      const detail = await api.run(threadId);
+      setRunDetails((current) => ({ ...current, [detail.thread_id]: detail }));
+    } catch {
+      // 详情获取失败不影响列表展示，保持摘要视图即可。
+    }
+  }, []);
+
+  const selectedEmailRunId = useMemo(
+    () => runs.find((run) => run.email_id === selectedEmailId)?.thread_id ?? "",
     [runs, selectedEmailId],
   );
+
+  useEffect(() => {
+    if (selectedRunId) void loadRunDetail(selectedRunId);
+  }, [selectedRunId, loadRunDetail]);
+
+  useEffect(() => {
+    if (selectedEmailRunId) void loadRunDetail(selectedEmailRunId);
+  }, [selectedEmailRunId, loadRunDetail]);
+
+  const selectedRun = runDetails[selectedRunId];
+  const selectedEmailRun = runDetails[selectedEmailRunId];
 
   async function startRun() {
     if (!selectedEmailId) return;
@@ -220,6 +246,36 @@ export default function App() {
       setError(reason instanceof Error ? reason.message : "加载更多邮件失败");
     } finally {
       setMessageLoading(false);
+    }
+  }
+
+  async function loadMoreRuns() {
+    if (runs.length >= runTotal) return;
+    setRunLoading(true);
+    try {
+      const next = await api.runs(runs.length, 20);
+      setRuns((current) => [...current, ...next.items]);
+      setRunTotal(next.total);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "加载更多运行记录失败");
+    } finally {
+      setRunLoading(false);
+    }
+  }
+
+  async function loadMoreMemories() {
+    if (memories.length >= memoryTotal) return;
+    setMemoryLoading(true);
+    try {
+      const next = await api.memories(memories.length, 50);
+      setMemories((current) => [...current, ...next.items]);
+      setMemoryTotal(next.total);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "加载更多记忆失败");
+    } finally {
+      setMemoryLoading(false);
     }
   }
 
@@ -326,6 +382,9 @@ export default function App() {
         {page === "memories" && (
           <MemoryPanel
             memories={memories}
+            total={memoryTotal}
+            loading={memoryLoading}
+            onLoadMore={loadMoreMemories}
             busy={busy}
             onCreate={(type, content, scope) =>
               runAction(() => api.createMemory(type, content, scope), "记忆已创建", "记忆操作失败")
@@ -339,7 +398,7 @@ export default function App() {
           />
         )}
 
-        {page === "trace" && <TracePanel runs={runs} selectedRunId={selectedRunId} selectedRun={selectedRun} onSelect={setSelectedRunId} />}
+        {page === "trace" && <TracePanel runs={runs} total={runTotal} loading={runLoading} selectedRunId={selectedRunId} selectedRun={selectedRun} onSelect={setSelectedRunId} onLoadMore={loadMoreRuns} />}
       </main>
     </div>
   );

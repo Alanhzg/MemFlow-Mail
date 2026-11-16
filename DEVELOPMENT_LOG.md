@@ -745,3 +745,19 @@
 - 反向验证：临时从 `types.ts` 删除 `saved_accounts` 后 `tsc` 报 `Conversion of type 'boolean' to type '{ 前端缺少字段: "saved_accounts" }'`，确认契约断言能拦住同类回归。
 - 加模型前后逐字段对比全部 36 个场景，差异为零，确认没有字段被 `response_model` 丢弃。
 - `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1`：136 项 pytest 全通过，`typecheck` 与生产构建通过。
+
+## 2026-11-16：运行记录与长期记忆改为分页，运行列表改用摘要
+
+- `GET /api/runs` 此前无任何上限，每次都返回全部运行记录及完整 `state_json`。真实库 44 条记录单次响应 282 KB，而前端每个操作后都会调用一次，随使用持续增大。
+- 拆解后 `retrieved_memories` 占快照体积 57%、`email` 19%、`trace_events` 12%。因此列表改为只返回摘要（含邮件主题、发件人、分类、风险、待办计数），完整状态由 `GET /api/runs/{thread_id}` 单条提供。
+- `GET /api/memories` 同样加上 `offset/limit`，默认 50、上限 200；`/api/runs` 默认 20、上限 100。
+- 仓储层新增 `list_runs_page` / `list_memories_page`，保留原 `list_runs` / `list_memories` 供内部流程与测试读取全量，避免语义混淆。
+- 前端跟随拆分：`api.runs()` 返回摘要页，新增 `api.run(threadId)` 取详情；`App.tsx` 按 `thread_id` 缓存详情，仅在打开执行轨迹或预览邮件时请求。执行轨迹与长期记忆页面各加一个「加载更多」入口。
+- 修复一并发现的问题：`RetrievedMemoryResponse` 原先继承当前记忆记录模型，导致读取 9 月遗留的旧 `state_json`（缺少 `importance`、`evidence_count`、`version`）时接口 500。检索结果属于历史快照，已改为全部字段可选。
+
+### 验证
+
+- 真实库副本实测：`/api/runs` 282.4 KB → 10.3 KB（-96.3%）；`/api/memories` 44.7 KB → 40.2 KB（-10.0%）；一次 refresh 合计 381.2 KB → 104.7 KB（**-72.5%**）。按需取一条详情 3.7 KB。
+- 新增 `tests/test_pagination.py` 共 9 项，覆盖分页形状、跨页不重叠、末页 `has_more`、`limit`/`offset` 边界 422、摘要不含 `state` 且详情保留完整状态。
+- `scripts/verify.ps1`：145 项 pytest 全通过，`typecheck` 与生产构建通过。
+- `npm run test:ui` 与 `npm run test:e2e`：浏览器冒烟与完整流程均通过。

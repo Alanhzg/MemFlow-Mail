@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { AgentRun, MailMessage } from "../types";
+import type { AgentRun, AgentRunSummary, MailMessage } from "../types";
 import Badge from "../components/Badge";
 import Icon from "../components/Icon";
 import { priorityLabel } from "../labels";
 
-function messageStatus(run?: AgentRun) {
+function messageStatus(run?: AgentRunSummary) {
   if (!run) return { label: "未处理", tone: undefined as "warning" | "danger" | "success" | "info" | undefined };
   if (run.status === "pending_approval") return { label: "待审批", tone: "warning" as const };
   if (run.risk_level === "high") return { label: "高风险", tone: "danger" as const };
@@ -37,7 +37,7 @@ export default function InboxPanel({
   selectedEmailId?: string;
   selectedMessage?: MailMessage;
   selectedEmailRun?: AgentRun;
-  runs?: AgentRun[];
+  runs?: AgentRunSummary[];
   approvalsCount?: number;
   busy?: boolean;
   onSearch: (query: string) => void;
@@ -50,15 +50,18 @@ export default function InboxPanel({
   useEffect(() => setQuery(appliedQuery), [appliedQuery]);
 
   const currentMessage = selectedMessage ?? messages.find((message) => message.message_id === selectedEmailId) ?? messages[0];
-  const currentRun = selectedEmailRun ?? runs.find((run) => run.email_id === currentMessage?.message_id);
+  // 列表明细分离：摘要里有状态，完整状态按需拉取。
+  const currentSummary = runs.find((run) => run.email_id === currentMessage?.message_id);
+  const currentRun = selectedEmailRun;
+  const currentStatus = currentRun?.status ?? currentSummary?.status;
   const highRiskCount = runs.filter((run) => run.risk_level === "high").length;
-  const dueCount = runs.reduce((count, run) => count + (run.state.detected_tasks ?? []).filter((task) => task.due_text).length, 0);
+  const dueCount = runs.reduce((count, run) => count + (run.due_task_count ?? 0), 0);
   const tasks = currentRun?.state.detected_tasks ?? [];
   const priority = currentRun?.state.priority;
   const priorityReasons = currentRun?.state.priority_reasons ?? [];
-  const actionLabel = currentRun?.status === "pending_approval"
+  const actionLabel = currentStatus === "pending_approval"
     ? "查看待审批流程"
-    : currentRun?.status === "completed" ? "重新处理" : "开始处理";
+    : currentStatus === "completed" ? "重新处理" : "开始处理";
 
   return <section className="inbox-page">
     <div className="inbox-commandbar">
@@ -102,7 +105,7 @@ export default function InboxPanel({
         <div className="preview-body">{currentMessage.body}</div>
         {tasks.length > 0 && <section className="preview-tasks"><h3><Icon name="tasks" />AI 提取的待办任务</h3>{tasks.map((task) => <div key={task.task_id}><span><i />{task.title}</span>{task.due_text && <time><Icon name="calendar" />{task.due_text}</time>}</div>)}</section>}
         {priority && <section className={`preview-priority priority-${priority}`}><h3><Icon name="sparkle" />优先级判断</h3><p><strong>{priorityLabel(priority)}：</strong>{priorityReasons.map((reason) => reason.label).join("；") || "根据邮件类型与风险综合判断"}</p></section>}
-        {!currentRun && <section className="preview-ready"><Icon name="sparkle" /><div><strong>准备交给邮件智能体</strong><p>系统会提取待办、检索记忆并制定处理计划，不会直接发送邮件。</p></div></section>}
+        {!currentSummary && !currentRun && <section className="preview-ready"><Icon name="sparkle" /><div><strong>准备交给邮件智能体</strong><p>系统会提取待办、检索记忆并制定处理计划，不会直接发送邮件。</p></div></section>}
         <footer className="preview-actions"><button className="primary icon-button-with-label" data-testid="start-run" disabled={busy || !onStart} onClick={() => void onStart?.()}><Icon name="arrow" />{busy ? "正在处理…" : actionLabel}</button><button className="secondary" onClick={onOpenDetail}>打开完整邮件</button></footer>
       </article>}
     </div>}

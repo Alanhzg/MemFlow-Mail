@@ -44,13 +44,34 @@ export interface MailMessage {
   received_at?: string | null;
   attachments?: Array<{ filename: string; content_type: string; size: number }>;
 }
-export interface MessagePage {
-  items: MailMessage[];
+/** 分页响应的统一形状，与后端 `{items,total,offset,limit,has_more}` 一致。 */
+export interface PagedResult<T> {
+  items: T[];
   total: number;
   offset: number;
   limit: number;
   has_more: boolean;
 }
+
+export type MessagePage = PagedResult<MailMessage>;
+/** 运行记录摘要，不含完整状态快照；详情用 `api.run(threadId)` 获取。 */
+export interface AgentRunSummary {
+  thread_id: string;
+  email_id: string;
+  status: string;
+  classification?: string | null;
+  risk_level?: string | null;
+  draft?: string | null;
+  email_subject?: string | null;
+  email_from?: string | null;
+  detected_task_count?: number;
+  due_task_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AgentRunPage = PagedResult<AgentRunSummary>;
+export type MemoryPage = PagedResult<MemoryRecord>;
 
 export interface TraceEvent {
   node: string;

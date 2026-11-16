@@ -315,6 +315,24 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * AgentRunPageResponse
+         * @description 运行记录分页结果。
+         */
+        AgentRunPageResponse: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["AgentRunSummaryResponse"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** AgentRunResponse */
         AgentRunResponse: {
             /** Classification */
@@ -328,6 +346,47 @@ export interface components {
             /** Risk Level */
             risk_level?: string | null;
             state: components["schemas"]["MailAgentStateResponse"];
+            /** Status */
+            status: string;
+            /** Thread Id */
+            thread_id: string;
+            /** Updated At */
+            updated_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AgentRunSummaryResponse
+         * @description 运行记录摘要，不含完整状态快照。
+         *
+         *     列表页只需要这些字段；完整状态用 `GET /api/runs/{thread_id}` 单条获取，
+         *     避免把检索记忆和邮件正文在列表里重复传输。
+         */
+        AgentRunSummaryResponse: {
+            /** Classification */
+            classification?: string | null;
+            /** Created At */
+            created_at: string;
+            /**
+             * Detected Task Count
+             * @default 0
+             */
+            detected_task_count: number;
+            /** Draft */
+            draft?: string | null;
+            /**
+             * Due Task Count
+             * @default 0
+             */
+            due_task_count: number;
+            /** Email From */
+            email_from?: string | null;
+            /** Email Id */
+            email_id: string;
+            /** Email Subject */
+            email_subject?: string | null;
+            /** Risk Level */
+            risk_level?: string | null;
             /** Status */
             status: string;
             /** Thread Id */
@@ -786,6 +845,24 @@ export interface components {
             scope: "global" | "account";
         };
         /**
+         * MemoryPageResponse
+         * @description 长期记忆分页结果。
+         */
+        MemoryPageResponse: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["MemoryRecordResponse"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * MemoryRecordResponse
          * @description 长期记忆；`structured_value` 允许各来源写入不同键。
          */
@@ -890,41 +967,48 @@ export interface components {
         };
         /**
          * RetrievedMemoryResponse
-         * @description 检索结果在记忆记录之外追加打分与证据分组字段。
+         * @description 运行状态里保存的记忆检索快照。
+         *
+         *     这是历史快照而不是当前记忆记录：旧版本运行留下的 ``state_json``
+         *     可能缺少后来新增的列（例如 ``importance``、``evidence_count``），
+         *     所以所有字段都必须可选，否则读取旧数据会直接 500。
          */
         RetrievedMemoryResponse: {
             /** Account Id */
             account_id?: string | null;
             /** Confidence */
-            confidence: number;
+            confidence?: number | null;
             /** Contact Match */
             contact_match?: boolean | null;
-            /** Content */
+            /**
+             * Content
+             * @default
+             */
             content: string;
             /** Created At */
-            created_at: string;
+            created_at?: string | null;
             /** Evidence Count */
-            evidence_count: number;
+            evidence_count?: number | null;
             /** Evidence Group */
             evidence_group?: string | null;
             /** Fingerprint */
             fingerprint?: string | null;
             /** Importance */
-            importance: number;
+            importance?: number | null;
             /** Match Reason */
             match_reason?: string | null;
             /** Memory Id */
             memory_id: string;
             /** Memory Type */
-            memory_type: string;
+            memory_type?: string | null;
             /** Score */
             score?: number | null;
             /** Source Id */
-            source_id: string;
+            source_id?: string | null;
             /** Source Type */
-            source_type: string;
+            source_type?: string | null;
             /** Status */
-            status: string;
+            status?: string | null;
             /** Structured Value */
             structured_value?: {
                 [key: string]: unknown;
@@ -932,15 +1016,15 @@ export interface components {
             /** Topic Match */
             topic_match?: boolean | null;
             /** Updated At */
-            updated_at: string;
+            updated_at?: string | null;
             /** User Id */
-            user_id: string;
+            user_id?: string | null;
             /** Valid From */
             valid_from?: string | null;
             /** Valid To */
             valid_to?: string | null;
             /** Version */
-            version: number;
+            version?: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -1400,7 +1484,10 @@ export interface operations {
     };
     list_memories_api_memories_get: {
         parameters: {
-            query?: never;
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1413,7 +1500,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MemoryRecordResponse"][];
+                    "application/json": components["schemas"]["MemoryPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1550,7 +1646,10 @@ export interface operations {
     };
     list_runs_api_runs_get: {
         parameters: {
-            query?: never;
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1563,7 +1662,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentRunResponse"][];
+                    "application/json": components["schemas"]["AgentRunPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

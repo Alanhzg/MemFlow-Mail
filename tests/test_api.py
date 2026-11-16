@@ -80,7 +80,7 @@ def test_approve_edited_draft_and_create_candidate_memory(tmp_path):
 
     assert decision.status_code == 200
     assert decision.json()["state"]["execution_result"]["executed"] is True
-    assert any(item["status"] == "candidate" for item in memories.json())
+    assert any(item["status"] == "candidate" for item in memories.json()["items"])
 
 
 def test_reject_does_not_execute_send(tmp_path):
@@ -170,7 +170,7 @@ def test_duplicate_start_is_idempotent_per_thread_and_email(tmp_path):
             json={"email_id": "mock-001", "thread_id": "other-thread"},
         )
         approvals = client.get("/api/approvals").json()
-        runs = client.get("/api/runs").json()
+        runs = client.get("/api/runs").json()["items"]
 
     assert first.status_code == 201
     assert same_thread.status_code == same_email.status_code == 200
@@ -211,7 +211,7 @@ def test_explicit_reprocess_is_blocked_while_approval_is_pending(tmp_path):
     with _client(tmp_path) as client:
         first = client.post("/api/runs", json={"email_id": "mock-001"})
         blocked = client.post("/api/runs", json={"email_id": "mock-001", "reprocess": True})
-        runs = client.get("/api/runs").json()
+        runs = client.get("/api/runs").json()["items"]
 
     assert first.status_code == 201
     assert blocked.status_code == 409

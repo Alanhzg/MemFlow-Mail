@@ -4,12 +4,18 @@ import Badge from "../components/Badge";
 
 export default function MemoryPanel({
   memories,
+  total,
+  loading,
+  onLoadMore,
   busy,
   onCreate,
   onUpdate,
   onDelete,
 }: {
   memories: MemoryRecord[];
+  total: number;
+  loading: boolean;
+  onLoadMore: () => Promise<void>;
   busy: boolean;
   onCreate: (type: "semantic" | "procedural", content: string, scope: "account" | "global") => Promise<void>;
   onUpdate: (id: string, change: { content?: string; status?: "active" | "candidate" | "inactive" | "archived" }) => Promise<void>;
@@ -43,7 +49,7 @@ export default function MemoryPanel({
 
   return <section className="stack">
     <article className="panel memory-create">
-      <div className="section-heading"><div><h2>添加一条长期记忆</h2><p>直接用自然语言告诉系统以后应该怎么回复或处理邮件。</p></div><Badge tone="info">{memories.length} 条记忆</Badge></div>
+      <div className="section-heading"><div><h2>添加一条长期记忆</h2><p>直接用自然语言告诉系统以后应该怎么回复或处理邮件。</p></div><Badge tone="info">{memories.length < total ? `已显示 ${memories.length} / ${total} 条` : `${total} 条记忆`}</Badge></div>
       <div className="memory-examples">
         <div><strong>回复偏好</strong><span>例如：“回复老师时简短正式，并明确交付日期。”</span></div>
         <div><strong>处理规则</strong><span>例如：“涉及付款账号变更时必须让我人工确认。”</span></div>
@@ -68,5 +74,6 @@ export default function MemoryPanel({
         <div className="actions">{editing ? <><button className="secondary" disabled={busy} onClick={() => { setEditingId(""); setEdits({ ...edits, [memory.memory_id]: memory.content }); }}>取消</button><button className="primary" disabled={busy || !draft.trim() || draft === memory.content} onClick={async () => { await onUpdate(memory.memory_id, { content: draft.trim() }); setEditingId(""); }}>保存修改</button></> : <><button className="secondary danger" disabled={busy} onClick={() => { if (window.confirm("确定删除这条记忆吗？删除后它不会再参与草稿生成。")) void onDelete(memory.memory_id); }}>删除</button><button className="secondary" disabled={busy} onClick={() => void onUpdate(memory.memory_id, { status: active ? "inactive" : "active" })}>{active ? "停用这条记忆" : memory.status === "candidate" ? "确认并启用" : "重新启用"}</button><button className="secondary" disabled={busy} onClick={() => { setEdits({ ...edits, [memory.memory_id]: memory.content }); setEditingId(memory.memory_id); }}>修改内容</button></>}</div>
       </article>;
     })}
+    {memories.length < total && <div className="actions"><button className="secondary" disabled={loading} onClick={() => void onLoadMore()}>{loading ? "加载中…" : `加载更多（还有 ${total - memories.length} 条）`}</button></div>}
   </section>;
 }

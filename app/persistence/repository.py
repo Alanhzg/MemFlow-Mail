@@ -777,12 +777,50 @@ class SQLiteRepository:
         item["decision"] = json.loads(decision_json) if decision_json else None
         return item
 
-    def list_runs(self) -> list[dict[str, Any]]:
+    def _query_runs(
+        self, *, offset: int, limit: int | None, include_state: bool = True
+    ) -> dict[str, Any]:
+        """按更新时间倒序读取运行记录，`limit=None` 表示读全部。
+
+        `include_state=False` 时只返回摘要，并额外给出邮件主题，用于列表页：
+        完整状态里的检索记忆和正文约占快照的七成，没必要在列表里重复传输。
+        """
+
         with self._connect() as connection:
-            rows = connection.execute(
-                "SELECT * FROM agent_runs ORDER BY updated_at DESC"
-            ).fetchall()
-        return [self._run_row(row) for row in rows]
+            total = connection.execute("SELECT COUNT(*) FROM agent_runs").fetchone()[0]
+            sql = "SELECT * FROM agent_runs ORDER BY updated_at DESC"
+            parameters: list[Any] = []
+            if limit is not None:
+                sql += " LIMIT ? OFFSET ?"
+                parameters = [limit, offset]
+            rows = connection.execute(sql, parameters).fetchall()
+        items = [
+            self._run_row(row, include_state=include_state) for row in rows
+        ]
+        return {
+            "items": items,
+            "total": total,
+            "offset": offset,
+            "limit": limit if limit is not None else total,
+            "has_more": offset + len(items) < total,
+        }
+
+    def list_runs(self) -> list[dict[str, Any]]:
+        """读取全部运行记录，供内部流程与测试使用。
+
+        HTTP 层必须改用 :meth:`list_runs_page`，避免运行记录增多后
+        每次请求都返回全部状态快照。
+        """
+
+        return self._query_runs(offset=0, limit=None)["items"]
+
+    def list_runs_page(self, *, offset: int = 0, limit: int = 20) -> dict[str, Any]:
+        """分页读取运行记录摘要，返回 `{items, total, offset, limit, has_more}`。
+
+        摘要不含完整状态快照，需要时用 :meth:`get_run` 单独取一条。
+        """
+
+        return self._query_runs(offset=offset, limit=limit, include_state=False)
 
     def find_latest_run(
         self,
@@ -816,9 +854,18 @@ class SQLiteRepository:
         return self._run_row(row)
 
     @staticmethod
-    def _run_row(row: sqlite3.Row) -> dict[str, Any]:
+    def _run_row(row: sqlite3.Row, *, include_state: bool = True) -> dict[str, Any]:
         item = dict(row)
-        item["state"] = json.loads(item.pop("state_json"))
+        state = json.loads(item.pop("state_json"))
+        if include_state:
+            item["state"] = state
+            return item
+        email = state.get("email") or {}
+        tasks = state.get("detected_tasks") or []
+        item["email_subject"] = email.get("subject")
+        item["email_from"] = email.get("from")
+        item["detected_task_count"] = len(tasks)
+        item["due_task_count"] = sum(1 for task in tasks if task.get("due_text"))
         return item
 
     def upsert_memory(
@@ -1025,6 +1072,49 @@ class SQLiteRepository:
             status="candidate",
         )
 
+    def _query_memories(
+        self,
+        *,
+        user_id: str,
+        account_id: str | None,
+        memory_type: str | None,
+        status: str | None,
+        offset: int,
+        limit: int | None,
+    ) -> dict[str, Any]:
+        """按更新时间倒序检索记忆，`limit=None` 表示读全部。"""
+
+        where = "user_id=? AND status != 'deleted'"
+        params: list[Any] = [user_id]
+        if account_id is not None:
+            where += " AND (account_id=? OR account_id IS NULL)"
+            params.append(account_id)
+        if memory_type:
+            where += " AND memory_type=?"
+            params.append(memory_type)
+        if status:
+            where += " AND status=?"
+            params.append(status)
+
+        with self._connect() as connection:
+            total = connection.execute(
+                f"SELECT COUNT(*) FROM memories WHERE {where}", params
+            ).fetchone()[0]
+            sql = f"SELECT * FROM memories WHERE {where} ORDER BY updated_at DESC"
+            page_params = list(params)
+            if limit is not None:
+                sql += " LIMIT ? OFFSET ?"
+                page_params.extend([limit, offset])
+            rows = connection.execute(sql, page_params).fetchall()
+        items = [self._memory_row(row) for row in rows]
+        return {
+            "items": items,
+            "total": total,
+            "offset": offset,
+            "limit": limit if limit is not None else total,
+            "has_more": offset + len(items) < total,
+        }
+
     def list_memories(
         self,
         user_id: str = "user-demo",
@@ -1033,21 +1123,40 @@ class SQLiteRepository:
         memory_type: str | None = None,
         status: str | None = None,
     ) -> list[dict[str, Any]]:
-        query = "SELECT * FROM memories WHERE user_id=? AND status != 'deleted'"
-        params: list[Any] = [user_id]
-        if account_id is not None:
-            query += " AND (account_id=? OR account_id IS NULL)"
-            params.append(account_id)
-        if memory_type:
-            query += " AND memory_type=?"
-            params.append(memory_type)
-        if status:
-            query += " AND status=?"
-            params.append(status)
-        query += " ORDER BY updated_at DESC"
-        with self._connect() as connection:
-            rows = connection.execute(query, params).fetchall()
-        return [self._memory_row(row) for row in rows]
+        """读取全部可见记忆，供内部流程与测试使用。
+
+        HTTP 层必须改用 :meth:`list_memories_page`。
+        """
+
+        return self._query_memories(
+            user_id=user_id,
+            account_id=account_id,
+            memory_type=memory_type,
+            status=status,
+            offset=0,
+            limit=None,
+        )["items"]
+
+    def list_memories_page(
+        self,
+        user_id: str = "user-demo",
+        account_id: str | None = None,
+        *,
+        memory_type: str | None = None,
+        status: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """分页读取记忆，返回 `{items, total, offset, limit, has_more}`。"""
+
+        return self._query_memories(
+            user_id=user_id,
+            account_id=account_id,
+            memory_type=memory_type,
+            status=status,
+            offset=offset,
+            limit=limit,
+        )
 
     def search_memories(
         self,

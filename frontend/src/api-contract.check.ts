@@ -13,6 +13,7 @@ import type { components } from "./api-types";
 import type {
   ActionPlan,
   AgentRun,
+  AgentRunPage,
   AgentState,
   ApprovalTask,
   CalendarApproval,
@@ -20,6 +21,7 @@ import type {
   DetectedTask,
   MailAccountStatus,
   MailMessage,
+  MemoryPage,
   MemoryRecord,
   MessagePage,
   PlanStep,
@@ -62,6 +64,9 @@ export const contractChecks = {
     Schemas["ApprovalRequestResponse"]
   >,
   memoryRecord: true as AssertCovered<MemoryRecord, Schemas["MemoryRecordResponse"]>,
+  agentRunPage: true as AssertCovered<AgentRunPage, Schemas["AgentRunPageResponse"]>,
+  memoryPage: true as AssertCovered<MemoryPage, Schemas["MemoryPageResponse"]>,
+  messagePageShape: true as AssertCovered<MessagePage, Schemas["MessagePageResponse"]>,
   calendarEvent: true as AssertCovered<CalendarEvent, Schemas["CalendarEventResponse"]>,
   calendarApproval: true as AssertCovered<CalendarApproval, Schemas["CalendarApprovalResponse"]>,
 };

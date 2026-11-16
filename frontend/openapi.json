@@ -32,6 +32,44 @@
         "title": "ActionPlanResponse",
         "type": "object"
       },
+      "AgentRunPageResponse": {
+        "additionalProperties": true,
+        "description": "运行记录分页结果。",
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentRunSummaryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit",
+          "has_more"
+        ],
+        "title": "AgentRunPageResponse",
+        "type": "object"
+      },
       "AgentRunResponse": {
         "additionalProperties": true,
         "properties": {
@@ -101,6 +139,106 @@
           "updated_at"
         ],
         "title": "AgentRunResponse",
+        "type": "object"
+      },
+      "AgentRunSummaryResponse": {
+        "additionalProperties": true,
+        "description": "运行记录摘要，不含完整状态快照。\n\n列表页只需要这些字段；完整状态用 `GET /api/runs/{thread_id}` 单条获取，\n避免把检索记忆和邮件正文在列表里重复传输。",
+        "properties": {
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "detected_task_count": {
+            "default": 0,
+            "title": "Detected Task Count",
+            "type": "integer"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          },
+          "due_task_count": {
+            "default": 0,
+            "title": "Due Task Count",
+            "type": "integer"
+          },
+          "email_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email From"
+          },
+          "email_id": {
+            "title": "Email Id",
+            "type": "string"
+          },
+          "email_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Subject"
+          },
+          "risk_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Level"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "email_id",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AgentRunSummaryResponse",
         "type": "object"
       },
       "ApprovalEvidenceResponse": {
@@ -1332,6 +1470,44 @@
         "title": "MemoryCreateRequest",
         "type": "object"
       },
+      "MemoryPageResponse": {
+        "additionalProperties": true,
+        "description": "长期记忆分页结果。",
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryRecordResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit",
+          "has_more"
+        ],
+        "title": "MemoryPageResponse",
+        "type": "object"
+      },
       "MemoryRecordResponse": {
         "additionalProperties": true,
         "description": "长期记忆；`structured_value` 允许各来源写入不同键。",
@@ -1614,7 +1790,7 @@
       },
       "RetrievedMemoryResponse": {
         "additionalProperties": true,
-        "description": "检索结果在记忆记录之外追加打分与证据分组字段。",
+        "description": "运行状态里保存的记忆检索快照。\n\n这是历史快照而不是当前记忆记录：旧版本运行留下的 ``state_json``\n可能缺少后来新增的列（例如 ``importance``、``evidence_count``），\n所以所有字段都必须可选，否则读取旧数据会直接 500。",
         "properties": {
           "account_id": {
             "anyOf": [
@@ -1628,8 +1804,15 @@
             "title": "Account Id"
           },
           "confidence": {
-            "title": "Confidence",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
           },
           "contact_match": {
             "anyOf": [
@@ -1643,16 +1826,31 @@
             "title": "Contact Match"
           },
           "content": {
+            "default": "",
             "title": "Content",
             "type": "string"
           },
           "created_at": {
-            "title": "Created At",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "evidence_count": {
-            "title": "Evidence Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Count"
           },
           "evidence_group": {
             "anyOf": [
@@ -1677,8 +1875,15 @@
             "title": "Fingerprint"
           },
           "importance": {
-            "title": "Importance",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance"
           },
           "match_reason": {
             "anyOf": [
@@ -1696,8 +1901,15 @@
             "type": "string"
           },
           "memory_type": {
-            "title": "Memory Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Type"
           },
           "score": {
             "anyOf": [
@@ -1711,16 +1923,37 @@
             "title": "Score"
           },
           "source_id": {
-            "title": "Source Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
           },
           "source_type": {
-            "title": "Source Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "structured_value": {
             "additionalProperties": true,
@@ -1739,12 +1972,26 @@
             "title": "Topic Match"
           },
           "updated_at": {
-            "title": "Updated At",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           },
           "user_id": {
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           },
           "valid_from": {
             "anyOf": [
@@ -1769,24 +2016,19 @@
             "title": "Valid To"
           },
           "version": {
-            "title": "Version",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "required": [
-          "memory_id",
-          "user_id",
-          "memory_type",
-          "content",
-          "source_type",
-          "source_id",
-          "confidence",
-          "importance",
-          "status",
-          "evidence_count",
-          "version",
-          "created_at",
-          "updated_at"
+          "memory_id"
         ],
         "title": "RetrievedMemoryResponse",
         "type": "object"
@@ -2472,20 +2714,51 @@
     "/api/memories": {
       "get": {
         "operationId": "list_memories_api_memories_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/MemoryRecordResponse"
-                  },
-                  "title": "Response List Memories Api Memories Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/MemoryPageResponse"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Memories",
@@ -2687,20 +2960,51 @@
     "/api/runs": {
       "get": {
         "operationId": "list_runs_api_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AgentRunResponse"
-                  },
-                  "title": "Response List Runs Api Runs Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/AgentRunPageResponse"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Runs",

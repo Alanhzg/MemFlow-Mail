@@ -169,9 +169,34 @@ class MemoryRecordResponse(BaseModel):
     structured_value: dict[str, Any] = Field(default_factory=dict)
 
 
-class RetrievedMemoryResponse(MemoryRecordResponse):
-    """检索结果在记忆记录之外追加打分与证据分组字段。"""
+class RetrievedMemoryResponse(BaseModel):
+    """运行状态里保存的记忆检索快照。
 
+    这是历史快照而不是当前记忆记录：旧版本运行留下的 ``state_json``
+    可能缺少后来新增的列（例如 ``importance``、``evidence_count``），
+    所以所有字段都必须可选，否则读取旧数据会直接 500。
+    """
+
+    model_config = _OPEN
+
+    memory_id: str
+    user_id: str | None = None
+    account_id: str | None = None
+    memory_type: str | None = None
+    content: str = ""
+    source_type: str | None = None
+    source_id: str | None = None
+    confidence: float | None = None
+    importance: float | None = None
+    status: str | None = None
+    fingerprint: str | None = None
+    evidence_count: int | None = None
+    version: int | None = None
+    valid_from: str | None = None
+    valid_to: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    structured_value: dict[str, Any] = Field(default_factory=dict)
     score: float | None = None
     topic_match: bool | None = None
     contact_match: bool | None = None
@@ -323,3 +348,50 @@ class CalendarDecisionResultResponse(BaseModel):
     status: str
     action: str | None = None
     event: dict[str, Any] | None = None
+
+
+class AgentRunSummaryResponse(BaseModel):
+    """运行记录摘要，不含完整状态快照。
+
+    列表页只需要这些字段；完整状态用 `GET /api/runs/{thread_id}` 单条获取，
+    避免把检索记忆和邮件正文在列表里重复传输。
+    """
+
+    model_config = _OPEN
+
+    thread_id: str
+    email_id: str
+    status: str
+    classification: str | None = None
+    risk_level: str | None = None
+    draft: str | None = None
+    email_subject: str | None = None
+    email_from: str | None = None
+    detected_task_count: int = 0
+    due_task_count: int = 0
+    created_at: str
+    updated_at: str
+
+
+class AgentRunPageResponse(BaseModel):
+    """运行记录分页结果。"""
+
+    model_config = _OPEN
+
+    items: list[AgentRunSummaryResponse]
+    total: int
+    offset: int
+    limit: int
+    has_more: bool
+
+
+class MemoryPageResponse(BaseModel):
+    """长期记忆分页结果。"""
+
+    model_config = _OPEN
+
+    items: list[MemoryRecordResponse]
+    total: int
+    offset: int
+    limit: int
+    has_more: bool

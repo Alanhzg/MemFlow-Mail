@@ -81,8 +81,13 @@ def _collect(db_path: Path) -> dict[str, Any]:
             _record(seen, f"run_start__{email_id}", client.post("/api/runs", json={"email_id": email_id}))
         _record(seen, "run_start_unknown", client.post("/api/runs", json={"email_id": "nope"}))
         _record(seen, "runs_list", client.get("/api/runs"))
+        _record(seen, "runs_list_paged", client.get("/api/runs", params={"offset": 1, "limit": 2}))
+        _record(seen, "runs_list_invalid_limit", client.get("/api/runs", params={"limit": 0}))
 
-        runs = {item["email_id"]: item["thread_id"] for item in client.get("/api/runs").json()}
+        runs = {
+            item["email_id"]: item["thread_id"]
+            for item in client.get("/api/runs").json()["items"]
+        }
         for email_id, thread_id in runs.items():
             _record(seen, f"run_get__{email_id}", client.get(f"/api/runs/{thread_id}"))
         _record(seen, "run_get_unknown", client.get("/api/runs/thread-unknown"))
@@ -116,6 +121,8 @@ def _collect(db_path: Path) -> dict[str, Any]:
         )
 
         _record(seen, "memories_list", client.get("/api/memories"))
+        _record(seen, "memories_list_paged", client.get("/api/memories", params={"offset": 0, "limit": 1}))
+        _record(seen, "memories_list_invalid_limit", client.get("/api/memories", params={"limit": 0}))
         _record(
             seen,
             "memory_create",
