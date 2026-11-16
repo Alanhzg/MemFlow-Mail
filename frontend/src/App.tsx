@@ -13,6 +13,7 @@ import TracePanel from "./pages/TracePanel";
 import type {
   AgentRun,
   AgentRunSummary,
+  ApiSummary,
   ApprovalTask,
   CalendarApproval,
   CalendarEvent,
@@ -51,6 +52,9 @@ export default function App() {
   const appliedMessageQueryRef = useRef("");
   const [messageLoading, setMessageLoading] = useState(false);
   const [account, setAccount] = useState<MailAccountStatus>({ connected: false, provider: "mock" });
+  const [summary, setSummary] = useState<ApiSummary>({ pending_approvals: 0, pending_calendar: 0 });
+  // 计数变化时自增，用来触发当前页重新拉取；页面切换也会触发。
+  const [reloadToken, setReloadToken] = useState(0);
   const [runs, setRuns] = useState<AgentRunSummary[]>([]);
   const [runDetails, setRunDetails] = useState<Record<string, AgentRun>>({});
   const [runTotal, setRunTotal] = useState(0);
@@ -70,40 +74,78 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [connectionFeedback, setConnectionFeedback] = useState<ConnectionFeedback | null>(null);
 
-  const refresh = useCallback(async (showFeedback = false) => {
+  const loadMessages = useCallback(async (query: string) => {
+    const next = await api.messages(query, 0, 12);
+    setMessagePage(next);
+    setSelectedEmailId((current) =>
+      next.items.some((message) => message.message_id === current)
+        ? current
+        : next.items[0]?.message_id || "",
+    );
+    return next;
+  }, []);
+
+  const loadRuns = useCallback(async () => {
+    const next = await api.runs(0, 20);
+    setRuns(next.items);
+    setRunTotal(next.total);
+    setSelectedRunId((current) =>
+      next.items.some((run) => run.thread_id === current)
+        ? current
+        : next.items[0]?.thread_id || "",
+    );
+    return next;
+  }, []);
+
+  const loadApprovals = useCallback(async () => {
+    const next = await api.approvals();
+    setApprovals(next);
+    return next;
+  }, []);
+
+  const loadCalendar = useCallback(async () => {
+    const [nextApprovals, nextEvents] = await Promise.all([
+      api.calendarApprovals(),
+      api.calendarEvents(),
+    ]);
+    setCalendarApprovals(nextApprovals);
+    setCalendarEvents(nextEvents);
+    return nextEvents;
+  }, []);
+
+  const loadMemories = useCallback(async () => {
+    const next = await api.memories(0, 50);
+    setMemories(next.items);
+    setMemoryTotal(next.total);
+    return next;
+  }, []);
+
+  /**
+   * 按当前页面拉取所需数据。
+   *
+   * 侧边栏的徽标来自轻量的 /api/summary，所以即使不在审批或日历页面，
+   * 待办数量也是准确的；其余数据只在对应页面加载，避免每次操作都把
+   * 邮件列表、记忆和日历一起取一遍。
+   */
+  const loadPage = useCallback(async (target: Page, showFeedback = false) => {
     if (showFeedback) {
       setRefreshing(true);
       setNotice("");
     }
+    const needsMessages = target === "inbox" || target === "detail";
+    const needsRuns = target === "inbox" || target === "detail" || target === "trace";
     try {
-      const [nextAccount, nextMessages, nextRuns, nextApprovals, nextMemories, nextCalendarApprovals, nextCalendarEvents] = await Promise.all([
+      const [nextAccount, nextSummary] = await Promise.all([
         api.account(),
-        api.messages(appliedMessageQueryRef.current, 0, 12),
-        api.runs(),
-        api.approvals(),
-        api.memories(),
-        api.calendarApprovals(),
-        api.calendarEvents(),
+        api.summary(),
+        needsMessages ? loadMessages(appliedMessageQueryRef.current) : null,
+        needsRuns ? loadRuns() : null,
+        target === "approvals" ? loadApprovals() : null,
+        target === "calendar" ? loadCalendar() : null,
+        target === "memories" ? loadMemories() : null,
       ]);
       setAccount(nextAccount);
-      setMessagePage(nextMessages);
-      setRuns(nextRuns.items);
-      setRunTotal(nextRuns.total);
-      setApprovals(nextApprovals);
-      setMemories(nextMemories.items);
-      setMemoryTotal(nextMemories.total);
-      setCalendarApprovals(nextCalendarApprovals);
-      setCalendarEvents(nextCalendarEvents);
-      setSelectedEmailId((current) =>
-        nextMessages.items.some((message) => message.message_id === current)
-          ? current
-          : nextMessages.items[0]?.message_id || "",
-      );
-      setSelectedRunId((current) =>
-        nextRuns.items.some((run) => run.thread_id === current)
-          ? current
-          : nextRuns.items[0]?.thread_id || "",
-      );
+      setSummary(nextSummary);
       setError("");
       if (showFeedback) {
         setNotice(`数据已刷新 · ${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`);
@@ -113,11 +155,15 @@ export default function App() {
     } finally {
       if (showFeedback) setRefreshing(false);
     }
-  }, []);
+  }, [loadMessages, loadRuns, loadApprovals, loadCalendar, loadMemories]);
+
+  const reload = useCallback(() => setReloadToken((current) => current + 1), []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void loadPage(page);
+    // 依赖只有页面和显式的重载令牌，避免每次渲染都发请求。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, reloadToken]);
 
   const selectedMessage = useMemo(
     () => messages.find((message) => message.message_id === selectedEmailId),
@@ -156,11 +202,11 @@ export default function App() {
     try {
       const run = await api.startRun(selectedEmailId, selectedEmailRun?.status === "completed");
       setSelectedRunId(run.thread_id);
-      await refresh();
       const draftMetadata = run.state.draft_metadata as { warning?: string } | undefined;
       if (run.reused) setNotice(run.status === "pending_approval" ? "已有待审批任务，已打开原任务。" : "已打开这封邮件的现有处理结果。");
       else if (draftMetadata?.warning) setNotice(draftMetadata.warning);
       setPage(run.status === "pending_approval" ? "approvals" : "trace");
+      reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "启动失败");
     } finally {
@@ -173,8 +219,8 @@ export default function App() {
     try {
       await api.decide(task.thread_id, approvalDecision(task, approved, draft, feedback));
       setSelectedRunId(task.thread_id);
-      await refresh();
       setPage("trace");
+      reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "审批失败");
     } finally {
@@ -187,7 +233,7 @@ export default function App() {
     setConnectionFeedback(null);
     try {
       await api.bindMail(provider, emailAddress, authorizationCode);
-      await refresh();
+      reload();
       setError("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "绑定失败");
@@ -200,7 +246,7 @@ export default function App() {
     setBusy(true);
     try {
       await api.activateMailAccount(accountId);
-      await refresh();
+      reload();
       setError("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "切换邮箱失败");
@@ -213,8 +259,8 @@ export default function App() {
     setBusy(true);
     try {
       await api.syncQQ();
-      await refresh();
       setPage("inbox");
+      reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "同步失败");
     } finally {
@@ -227,7 +273,7 @@ export default function App() {
     try {
       await api.unbindQQ();
       setSelectedEmailId("");
-      await refresh();
+      reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "解绑失败");
     } finally {
@@ -318,7 +364,7 @@ export default function App() {
     setBusy(true);
     try {
       await action();
-      await refresh();
+      reload();
       setNotice(success);
       setError("");
     } catch (reason) {
@@ -338,8 +384,8 @@ export default function App() {
           {navigation.map((item) => (
             <button key={item.id} data-page={item.id} className={page === item.id ? "nav-active" : ""} onClick={() => setPage(item.id)}>
               <Icon name={item.icon} /><span><strong>{item.label}</strong><small>{item.hint}</small></span>
-              {item.id === "approvals" && approvals.length > 0 && <b>{approvals.length}</b>}
-              {item.id === "calendar" && calendarApprovals.length > 0 && <b>{calendarApprovals.length}</b>}
+              {item.id === "approvals" && summary.pending_approvals > 0 && <b>{summary.pending_approvals}</b>}
+              {item.id === "calendar" && summary.pending_calendar > 0 && <b>{summary.pending_calendar}</b>}
             </button>
           ))}
         </nav>
@@ -353,14 +399,14 @@ export default function App() {
       <main className={`main-content page-${page}`}>
         <header className="topbar">
           <div><h1>{navigation.find((item) => item.id === page)?.label}</h1><p>{pageCopy[page]}</p></div>
-          <div className="topbar-actions"><button className="secondary icon-button-with-label" onClick={() => setHelpOpen((current) => !current)}><Icon name="sparkle" />{helpOpen ? "收起指引" : "页面指引"}</button><button className="secondary icon-button-with-label" disabled={refreshing} aria-busy={refreshing} onClick={() => void refresh(true)}><Icon name="refresh" />{refreshing ? "刷新中…" : "刷新"}</button></div>
+          <div className="topbar-actions"><button className="secondary icon-button-with-label" onClick={() => setHelpOpen((current) => !current)}><Icon name="sparkle" />{helpOpen ? "收起指引" : "页面指引"}</button><button className="secondary icon-button-with-label" disabled={refreshing} aria-busy={refreshing} onClick={() => void loadPage(page, true)}><Icon name="refresh" />{refreshing ? "刷新中…" : "刷新"}</button></div>
         </header>
         {error && <div className="alert">{error}<button onClick={() => setError("")}>×</button></div>}
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {helpOpen && <PageGuide page={page} />}
 
         {page === "account" && <AccountPanel account={account} busy={busy} connectionFeedback={connectionFeedback} onBind={bindQQ} onActivate={activateMailAccount} onTest={testQQ} onSync={syncQQ} onUnbind={unbindQQ} />}
-        {page === "inbox" && <InboxPanel connected={account.connected} messages={messages} total={messagePage.total} hasMore={messagePage.has_more} appliedQuery={appliedMessageQuery} loading={messageLoading} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} runs={runs} approvalsCount={approvals.length} busy={busy} onSearch={searchMessages} onLoadMore={loadMoreMessages} onSelect={setSelectedEmailId} onOpenDetail={() => setPage("detail")} onStart={startRun} />}
+        {page === "inbox" && <InboxPanel connected={account.connected} messages={messages} total={messagePage.total} hasMore={messagePage.has_more} appliedQuery={appliedMessageQuery} loading={messageLoading} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} runs={runs} approvalsCount={summary.pending_approvals} busy={busy} onSearch={searchMessages} onLoadMore={loadMoreMessages} onSelect={setSelectedEmailId} onOpenDetail={() => setPage("detail")} onStart={startRun} />}
         {page === "detail" && <MailDetailPanel connected={account.connected} messages={messages} selectedEmailId={selectedEmailId} selectedMessage={selectedMessage} selectedEmailRun={selectedEmailRun} busy={busy} onSelect={setSelectedEmailId} onStart={startRun} />}
         {page === "approvals" && <ApprovalList tasks={approvals} busy={busy} onDecide={decide} />}
 

@@ -39,6 +39,7 @@ from app.api_models import (
     MemoryRecordResponse,
     MessagePageResponse,
     StartRunResponse,
+    SummaryResponse,
 )
 from app.chinese_datetime import local_timezone
 from app.deepseek_model import DeepSeekModel, ModelProviderError
@@ -129,6 +130,15 @@ def create_app(
             "model": getattr(service.model, "provider_name", "mock"),
             "timezone": local_timezone().key,
         }
+
+    @application.get(
+        "/api/summary",
+        tags=["system"],
+        response_model=SummaryResponse,
+        response_model_exclude_unset=True,
+    )
+    def get_summary(request: Request) -> dict[str, int]:
+        return _service(request).summary()
 
     @application.get(
         "/api/mail/account",

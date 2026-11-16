@@ -1514,5 +1514,12 @@
       "total": "int"
     },
     "status": 200
+  },
+  "summary": {
+    "body": {
+      "pending_approvals": "int",
+      "pending_calendar": "int"
+    },
+    "status": 200
   }
 }

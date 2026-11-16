@@ -2192,6 +2192,26 @@
         "title": "StartRunResponse",
         "type": "object"
       },
+      "SummaryResponse": {
+        "additionalProperties": true,
+        "description": "侧边栏徽标使用的待办计数。",
+        "properties": {
+          "pending_approvals": {
+            "title": "Pending Approvals",
+            "type": "integer"
+          },
+          "pending_calendar": {
+            "title": "Pending Calendar",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending_approvals",
+          "pending_calendar"
+        ],
+        "title": "SummaryResponse",
+        "type": "object"
+      },
       "TraceEventResponse": {
         "additionalProperties": true,
         "description": "执行轨迹事件；不同节点携带不同字段，因此允许扩展。",
@@ -3096,6 +3116,27 @@
         "summary": "Get Run",
         "tags": [
           "workflow"
+        ]
+      }
+    },
+    "/api/summary": {
+      "get": {
+        "operationId": "get_summary_api_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Summary",
+        "tags": [
+          "system"
         ]
       }
     }

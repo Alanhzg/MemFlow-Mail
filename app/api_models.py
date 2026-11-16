@@ -19,6 +19,15 @@ from pydantic import BaseModel, ConfigDict, Field
 _OPEN = ConfigDict(extra="allow")
 
 
+class SummaryResponse(BaseModel):
+    """侧边栏徽标使用的待办计数。"""
+
+    model_config = _OPEN
+
+    pending_approvals: int
+    pending_calendar: int
+
+
 class HealthResponse(BaseModel):
     model_config = _OPEN
 

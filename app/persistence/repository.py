@@ -681,6 +681,34 @@ class SQLiteRepository:
             ).fetchall()
         return [self.get_calendar_approval(row["task_id"]) for row in rows]
 
+    def count_pending_approvals(self, account_id: str) -> int:
+        """统计某个账户的待审批邮件数量。
+
+        侧边栏徽标只需要数字，直接 JOIN 运行记录在 SQL 里过滤账户，
+        不必把每条审批请求（含原邮件正文）都读出来再逐条判断。
+        """
+
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT COUNT(*) FROM approval_tasks AS a
+                JOIN agent_runs AS r ON r.thread_id = a.thread_id
+                WHERE a.status='pending'
+                  AND json_extract(r.state_json, '$.account_id')=?
+                """,
+                (account_id,),
+            ).fetchone()
+        return int(row[0])
+
+    def count_pending_calendar_approvals(self) -> int:
+        """统计待审批的日程操作数量。"""
+
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM calendar_approval_tasks WHERE status='pending'"
+            ).fetchone()
+        return int(row[0])
+
     def claim_calendar_approval(self, task_id: str) -> bool:
         """原子占用一条待审批日程操作，避免并发创建重复事件。"""
 

@@ -288,6 +288,20 @@ class MailWorkflowService:
 
         return self.repository.list_runs_page(offset=offset, limit=limit)
 
+    def summary(self) -> dict[str, int]:
+        """返回侧边栏需要的待办计数。
+
+        徽标只显示数字，不必为了一个数字拉取完整审批列表；统计口径与
+        :meth:`list_pending_approvals` 一致，都只算当前邮箱账户。
+        """
+
+        account = self.repository.get_mail_account()
+        account_id = account["account_id"] if account else self.provider.account_id
+        return {
+            "pending_approvals": self.repository.count_pending_approvals(account_id),
+            "pending_calendar": self.repository.count_pending_calendar_approvals(),
+        }
+
     def retrieve_memories(
         self,
         user_id: str,

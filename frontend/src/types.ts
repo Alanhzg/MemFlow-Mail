@@ -1,5 +1,11 @@
 export type Page = "account" | "inbox" | "detail" | "approvals" | "calendar" | "memories" | "trace";
 
+/** 侧边栏徽标使用的待办计数。 */
+export interface ApiSummary {
+  pending_approvals: number;
+  pending_calendar: number;
+}
+
 export interface SavedMailAccount {
   account_id: string;
   provider: string;

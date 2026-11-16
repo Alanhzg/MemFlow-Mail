@@ -6,6 +6,7 @@ import type {
   CalendarApproval,
   CalendarEvent,
   MailAccountStatus,
+  ApiSummary,
   MemoryPage,
   MemoryRecord,
   MessagePage,
@@ -67,6 +68,7 @@ export const api = {
     });
     return request<MessagePage>(`/api/messages?${parameters.toString()}`);
   },
+  summary: () => request<ApiSummary>("/api/summary"),
   runs: (offset = 0, limit = 20) =>
     request<AgentRunPage>(`/api/runs?offset=${offset}&limit=${limit}`),
   approvals: () => request<ApprovalTask[]>("/api/approvals"),

@@ -248,6 +248,16 @@ try {
   await page.waitFor("document.querySelector('h1')?.textContent === '审批中心'", 20_000);
   await page.waitFor("document.querySelectorAll('.approval-workspace').length === 1");
 
+  // 审批列表改为按页加载后，侧边栏徽标由 /api/summary 提供。
+  // 这里验证离开审批页徽标仍然准确，而不是因为列表没加载就变成空。
+  const badge = "document.querySelector('[data-page=\"approvals\"] b')?.textContent ?? null";
+  assert.equal(await page.evaluate(badge), "1");
+  await page.evaluate("document.querySelector('[data-page=\"memories\"]').click(); true");
+  await page.waitFor("document.querySelector('h1')?.textContent === '长期记忆'");
+  assert.equal(await page.evaluate(badge), "1");
+  await page.evaluate("document.querySelector('[data-page=\"approvals\"]').click(); true");
+  await page.waitFor("document.querySelectorAll('.approval-workspace').length === 1");
+
   const originalDraft = await page.evaluate("document.querySelector('[data-testid=\"approval-draft\"]').value");
   assert.equal(await page.evaluate(setInput("[data-testid='approval-draft']", `${originalDraft}\n\n已通过端到端检查。`)), true);
   await page.screenshot(join(resultsDir, "approval.png"));
@@ -272,7 +282,7 @@ try {
   assert.deepEqual(page.failedRequests, []);
   assert.deepEqual(page.badResponses, []);
   page.close();
-  console.log("UI E2E: inbox search, run start, approval edit/send, trace, and free-slot fill passed.");
+  console.log("UI E2E: inbox search, run start, approval edit/send, trace, free-slot fill, and cross-page badge passed.");
 } catch (error) {
   for (const child of processes) {
     const tail = child.output?.join("").trim().split(/\r?\n/).slice(-8).join("\n");

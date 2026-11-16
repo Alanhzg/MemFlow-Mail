@@ -69,6 +69,7 @@ def _collect(db_path: Path) -> dict[str, Any]:
     seen: dict[str, Any] = {}
     with TestClient(create_app(db_path)) as client:
         _record(seen, "health", client.get("/api/health"))
+        _record(seen, "summary", client.get("/api/summary"))
         _record(seen, "mail_account_unbound", client.get("/api/mail/account"))
         _record(seen, "mail_account_test_unbound", client.post("/api/mail/account/test"))
         _record(seen, "mail_sync_unbound", client.post("/api/mail/sync"))

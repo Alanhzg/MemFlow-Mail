@@ -297,7 +297,7 @@ FastAPI 会托管 `frontend/dist`，访问 <http://127.0.0.1:8000>。
 
 | 模块 | 接口 |
 |---|---|
-| 系统 | `GET /api/health` |
+| 系统 | `GET /api/health`、`GET /api/summary`（侧边栏待办计数） |
 | 邮箱 | `GET/POST/DELETE /api/mail/account`、`POST /api/mail/account/test`、`POST /api/mail/sync` |
 | 邮件 | `GET /api/messages` |
 | 工作流 | `POST /api/runs`、`GET /api/runs`、`GET /api/runs/{thread_id}` |
