@@ -10,3 +10,4 @@ frontend/dist/
 frontend/test-results/
 
 .review_tmp/
+.alma-snapshots
