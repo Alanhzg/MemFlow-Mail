@@ -1,0 +1,1513 @@
+{
+  "approval_decide_approve": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "str",
+      "email_id": "str",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "applied_rules": "list<empty>",
+        "approval": {
+          "decision": "str",
+          "edited_draft": "null",
+          "feedback": "str"
+        },
+        "calendar_suggestion": {},
+        "classification": "str",
+        "detected_tasks": [
+          {
+            "due_at": "null",
+            "due_text": "null",
+            "source": "str",
+            "status": "str",
+            "task_id": "str",
+            "title": "str"
+          }
+        ],
+        "draft": "str",
+        "draft_metadata": {
+          "applied_memory_ids": [
+            "str"
+          ],
+          "provider": "str",
+          "warning": "null"
+        },
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "from_name": "str",
+          "message_id": "str",
+          "subject": "str",
+          "to": [
+            "str"
+          ]
+        },
+        "execution_result": {
+          "executed": "bool",
+          "idempotency_key": "str",
+          "message_id": "str",
+          "provider": "str",
+          "status": "str"
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "retrieved_memories": [
+          {
+            "account_id": "str",
+            "confidence": "float",
+            "contact_match": "bool",
+            "content": "str",
+            "created_at": "str",
+            "evidence_count": "int",
+            "evidence_group": "str",
+            "fingerprint": "null",
+            "importance": "float",
+            "match_reason": "str",
+            "memory_id": "str",
+            "memory_type": "str",
+            "score": "float",
+            "source_id": "str",
+            "source_type": "str",
+            "status": "str",
+            "structured_value": {
+              "contact": "str",
+              "contact_role": "str",
+              "scope": "str"
+            },
+            "topic_match": "bool",
+            "updated_at": "str",
+            "user_id": "str",
+            "valid_from": "str",
+            "valid_to": "null",
+            "version": "int"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "action_status": "str",
+            "applied_memory_ids": [
+              "str"
+            ],
+            "candidate_memory_created": "bool",
+            "classification": "str",
+            "decision": "str",
+            "detected": "bool",
+            "due_count": "int",
+            "elevated": "bool",
+            "episodic_memory_created": "bool",
+            "goal": "str",
+            "memory_ids": [
+              "str"
+            ],
+            "node": "str",
+            "priority": "str",
+            "provider": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "rule_codes": "list<empty>",
+            "send_mode": "str",
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ],
+            "warning": "null"
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 200
+  },
+  "approval_decide_invalid": {
+    "error": {
+      "detail": [
+        {
+          "ctx": {
+            "expected": "str"
+          },
+          "input": "str",
+          "loc": [
+            "str"
+          ],
+          "msg": "str",
+          "type": "str"
+        }
+      ]
+    },
+    "status": 422
+  },
+  "approval_decide_twice": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 409
+  },
+  "approval_decide_unknown": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 404
+  },
+  "approvals_list": {
+    "body": [
+      {
+        "created_at": "str",
+        "decision": "null",
+        "request": {
+          "action": "str",
+          "detected_tasks": [
+            {
+              "due_at": "null",
+              "due_text": "null",
+              "source": "str",
+              "status": "str",
+              "task_id": "str",
+              "title": "str"
+            }
+          ],
+          "draft_warning": "null",
+          "memory_evidence": [
+            {
+              "contact_match": "bool",
+              "content": "str",
+              "evidence_group": "str",
+              "match_reason": "str",
+              "memory_id": "str",
+              "memory_type": "str",
+              "score": "float",
+              "source_id": "str",
+              "source_type": "str",
+              "status": "str"
+            }
+          ],
+          "original_email": {
+            "body": "str",
+            "from": "str",
+            "from_name": "str",
+            "subject": "str"
+          },
+          "payload": {
+            "body": "str",
+            "subject": "str",
+            "to": "str"
+          },
+          "plan": {
+            "classification": "str",
+            "goal": "str",
+            "steps": [
+              {
+                "action": "str",
+                "effect": "str",
+                "order": "int",
+                "reason": "str",
+                "requires_approval": "bool",
+                "status": "str",
+                "tool": "str",
+                "tool_label": "str"
+              }
+            ],
+            "task_count": "int"
+          },
+          "priority": "str",
+          "priority_reasons": [
+            {
+              "code": "str",
+              "label": "str"
+            }
+          ],
+          "reason_codes": [
+            "str"
+          ],
+          "risk_level": "str",
+          "used_memories": [
+            "str"
+          ]
+        },
+        "status": "str",
+        "task_id": "str",
+        "thread_id": "str",
+        "updated_at": "str"
+      }
+    ],
+    "status": 200
+  },
+  "calendar_approvals_list": {
+    "body": [
+      {
+        "action": "str",
+        "created_at": "str",
+        "decision": "null",
+        "event": {
+          "attendees": [
+            "str"
+          ],
+          "description": "str",
+          "end_at": "str",
+          "start_at": "str",
+          "timezone": "str",
+          "title": "str"
+        },
+        "event_id": "null",
+        "source_id": "str",
+        "source_thread_id": "null",
+        "status": "str",
+        "task_id": "str",
+        "updated_at": "str"
+      }
+    ],
+    "status": 200
+  },
+  "calendar_decide": {
+    "body": {
+      "event": {
+        "attendees": [
+          "str"
+        ],
+        "description": "str",
+        "end_at": "str",
+        "event_id": "str",
+        "provider": "str",
+        "start_at": "str",
+        "timezone": "str",
+        "title": "str"
+      },
+      "executed": "bool",
+      "status": "str"
+    },
+    "status": 200
+  },
+  "calendar_decide_unknown": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 404
+  },
+  "calendar_events_empty": {
+    "body": "list<empty>",
+    "status": 200
+  },
+  "calendar_events_filled": {
+    "body": [
+      {
+        "attendees": [
+          "str"
+        ],
+        "description": "str",
+        "end_at": "str",
+        "event_id": "str",
+        "provider": "str",
+        "start_at": "str",
+        "timezone": "str",
+        "title": "str"
+      }
+    ],
+    "status": 200
+  },
+  "calendar_free_slots": {
+    "body": [
+      {
+        "end_at": "str",
+        "start_at": "str"
+      }
+    ],
+    "status": 200
+  },
+  "calendar_propose": {
+    "body": {
+      "action": "str",
+      "created_at": "str",
+      "decision": "null",
+      "event": {
+        "attendees": [
+          "str"
+        ],
+        "description": "str",
+        "end_at": "str",
+        "start_at": "str",
+        "timezone": "str",
+        "title": "str"
+      },
+      "event_id": "null",
+      "source_id": "str",
+      "source_thread_id": "null",
+      "status": "str",
+      "task_id": "str",
+      "updated_at": "str"
+    },
+    "status": 201
+  },
+  "health": {
+    "body": {
+      "model": "str",
+      "provider": "str",
+      "stage": "str",
+      "status": "str"
+    },
+    "status": 200
+  },
+  "mail_account_test_unbound": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 409
+  },
+  "mail_account_unbound": {
+    "body": {
+      "connected": "bool",
+      "model": "str",
+      "provider": "str",
+      "saved_accounts": "list<empty>"
+    },
+    "status": 200
+  },
+  "mail_sync_unbound": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 409
+  },
+  "mail_unbind": {
+    "status": 204
+  },
+  "memories_list": {
+    "body": [
+      {
+        "account_id": "str",
+        "confidence": "float",
+        "content": "str",
+        "created_at": "str",
+        "evidence_count": "int",
+        "fingerprint": "null",
+        "importance": "float",
+        "memory_id": "str",
+        "memory_type": "str",
+        "source_id": "str",
+        "source_type": "str",
+        "status": "str",
+        "structured_value": {
+          "classification": "str",
+          "contact": "str",
+          "email_id": "str",
+          "risk_level": "str",
+          "run_status": "str",
+          "thread_id": "str"
+        },
+        "updated_at": "str",
+        "user_id": "str",
+        "valid_from": "str",
+        "valid_to": "str",
+        "version": "int"
+      }
+    ],
+    "status": 200
+  },
+  "memory_create": {
+    "body": {
+      "account_id": "null",
+      "confidence": "float",
+      "content": "str",
+      "created_at": "str",
+      "evidence_count": "int",
+      "fingerprint": "null",
+      "importance": "float",
+      "memory_id": "str",
+      "memory_type": "str",
+      "source_id": "str",
+      "source_type": "str",
+      "status": "str",
+      "structured_value": {
+        "scope": "str"
+      },
+      "updated_at": "str",
+      "user_id": "str",
+      "valid_from": "str",
+      "valid_to": "null",
+      "version": "int"
+    },
+    "status": 201
+  },
+  "memory_delete": {
+    "status": 204
+  },
+  "memory_update": {
+    "body": {
+      "account_id": "str",
+      "confidence": "float",
+      "content": "str",
+      "created_at": "str",
+      "evidence_count": "int",
+      "fingerprint": "null",
+      "importance": "float",
+      "memory_id": "str",
+      "memory_type": "str",
+      "source_id": "str",
+      "source_type": "str",
+      "status": "str",
+      "structured_value": {
+        "scope": "str"
+      },
+      "updated_at": "str",
+      "user_id": "str",
+      "valid_from": "str",
+      "valid_to": "null",
+      "version": "int"
+    },
+    "status": 200
+  },
+  "memory_update_unknown": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 404
+  },
+  "messages": {
+    "body": {
+      "has_more": "bool",
+      "items": [
+        {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "from_name": "str",
+          "message_id": "str",
+          "subject": "str",
+          "to": [
+            "str"
+          ]
+        }
+      ],
+      "limit": "int",
+      "offset": "int",
+      "total": "int"
+    },
+    "status": 200
+  },
+  "messages_paged": {
+    "body": {
+      "has_more": "bool",
+      "items": [
+        {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "message_id": "str",
+          "subject": "str"
+        }
+      ],
+      "limit": "int",
+      "offset": "int",
+      "total": "int"
+    },
+    "status": 200
+  },
+  "messages_search": {
+    "body": {
+      "has_more": "bool",
+      "items": [
+        {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "from_name": "str",
+          "message_id": "str",
+          "subject": "str",
+          "to": [
+            "str"
+          ]
+        }
+      ],
+      "limit": "int",
+      "offset": "int",
+      "total": "int"
+    },
+    "status": 200
+  },
+  "run_get__mock-001": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "str",
+      "email_id": "str",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "applied_rules": "list<empty>",
+        "calendar_suggestion": {},
+        "classification": "str",
+        "detected_tasks": [
+          {
+            "due_at": "null",
+            "due_text": "null",
+            "source": "str",
+            "status": "str",
+            "task_id": "str",
+            "title": "str"
+          }
+        ],
+        "draft": "str",
+        "draft_metadata": {
+          "applied_memory_ids": [
+            "str"
+          ],
+          "provider": "str",
+          "warning": "null"
+        },
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "from_name": "str",
+          "message_id": "str",
+          "subject": "str",
+          "to": [
+            "str"
+          ]
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "retrieved_memories": [
+          {
+            "account_id": "str",
+            "confidence": "float",
+            "contact_match": "bool",
+            "content": "str",
+            "created_at": "str",
+            "evidence_count": "int",
+            "evidence_group": "str",
+            "fingerprint": "null",
+            "importance": "float",
+            "match_reason": "str",
+            "memory_id": "str",
+            "memory_type": "str",
+            "score": "float",
+            "source_id": "str",
+            "source_type": "str",
+            "status": "str",
+            "structured_value": {
+              "contact": "str",
+              "contact_role": "str",
+              "scope": "str"
+            },
+            "topic_match": "bool",
+            "updated_at": "str",
+            "user_id": "str",
+            "valid_from": "str",
+            "valid_to": "null",
+            "version": "int"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "applied_memory_ids": [
+              "str"
+            ],
+            "classification": "str",
+            "detected": "bool",
+            "due_count": "int",
+            "elevated": "bool",
+            "goal": "str",
+            "memory_ids": [
+              "str"
+            ],
+            "node": "str",
+            "priority": "str",
+            "provider": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "rule_codes": "list<empty>",
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ],
+            "warning": "null"
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 200
+  },
+  "run_get__mock-002": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "null",
+      "email_id": "str",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "classification": "str",
+        "detected_tasks": "list<empty>",
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "message_id": "str",
+          "subject": "str"
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "candidate_memory_created": "bool",
+            "classification": "str",
+            "due_count": "int",
+            "episodic_memory_created": "bool",
+            "goal": "str",
+            "node": "str",
+            "priority": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ]
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 200
+  },
+  "run_get__mock-003": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "null",
+      "email_id": "str",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "classification": "str",
+        "detected_tasks": "list<empty>",
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "message_id": "str",
+          "subject": "str"
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "candidate_memory_created": "bool",
+            "classification": "str",
+            "due_count": "int",
+            "episodic_memory_created": "bool",
+            "goal": "str",
+            "node": "str",
+            "priority": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ]
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 200
+  },
+  "run_get__mock-004": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "null",
+      "email_id": "str",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "applied_rules": [
+          {
+            "content": "str",
+            "memory_id": "str",
+            "rule_code": "str"
+          }
+        ],
+        "classification": "str",
+        "detected_tasks": [
+          {
+            "due_at": "null",
+            "due_text": "null",
+            "source": "str",
+            "status": "str",
+            "task_id": "str",
+            "title": "str"
+          }
+        ],
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "message_id": "str",
+          "subject": "str"
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "retrieved_memories": [
+          {
+            "account_id": "null",
+            "confidence": "float",
+            "contact_match": "bool",
+            "content": "str",
+            "created_at": "str",
+            "evidence_count": "int",
+            "evidence_group": "str",
+            "fingerprint": "null",
+            "importance": "float",
+            "match_reason": "str",
+            "memory_id": "str",
+            "memory_type": "str",
+            "score": "float",
+            "source_id": "str",
+            "source_type": "str",
+            "status": "str",
+            "structured_value": {
+              "action": "str",
+              "rule_code": "str"
+            },
+            "topic_match": "bool",
+            "updated_at": "str",
+            "user_id": "str",
+            "valid_from": "str",
+            "valid_to": "null",
+            "version": "int"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "classification": "str",
+            "due_count": "int",
+            "elevated": "bool",
+            "goal": "str",
+            "memory_ids": [
+              "str"
+            ],
+            "node": "str",
+            "priority": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "rule_codes": [
+              "str"
+            ],
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ]
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 200
+  },
+  "run_get_unknown": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 404
+  },
+  "run_start__mock-001": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "str",
+      "email_id": "str",
+      "reused": "bool",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "applied_rules": "list<empty>",
+        "calendar_suggestion": {},
+        "classification": "str",
+        "detected_tasks": [
+          {
+            "due_at": "null",
+            "due_text": "null",
+            "source": "str",
+            "status": "str",
+            "task_id": "str",
+            "title": "str"
+          }
+        ],
+        "draft": "str",
+        "draft_metadata": {
+          "applied_memory_ids": [
+            "str"
+          ],
+          "provider": "str",
+          "warning": "null"
+        },
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "from_name": "str",
+          "message_id": "str",
+          "subject": "str",
+          "to": [
+            "str"
+          ]
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "retrieved_memories": [
+          {
+            "account_id": "str",
+            "confidence": "float",
+            "contact_match": "bool",
+            "content": "str",
+            "created_at": "str",
+            "evidence_count": "int",
+            "evidence_group": "str",
+            "fingerprint": "null",
+            "importance": "float",
+            "match_reason": "str",
+            "memory_id": "str",
+            "memory_type": "str",
+            "score": "float",
+            "source_id": "str",
+            "source_type": "str",
+            "status": "str",
+            "structured_value": {
+              "contact": "str",
+              "contact_role": "str",
+              "scope": "str"
+            },
+            "topic_match": "bool",
+            "updated_at": "str",
+            "user_id": "str",
+            "valid_from": "str",
+            "valid_to": "null",
+            "version": "int"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "applied_memory_ids": [
+              "str"
+            ],
+            "classification": "str",
+            "detected": "bool",
+            "due_count": "int",
+            "elevated": "bool",
+            "goal": "str",
+            "memory_ids": [
+              "str"
+            ],
+            "node": "str",
+            "priority": "str",
+            "provider": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "rule_codes": "list<empty>",
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ],
+            "warning": "null"
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 201
+  },
+  "run_start__mock-002": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "null",
+      "email_id": "str",
+      "reused": "bool",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "classification": "str",
+        "detected_tasks": "list<empty>",
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "message_id": "str",
+          "subject": "str"
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "candidate_memory_created": "bool",
+            "classification": "str",
+            "due_count": "int",
+            "episodic_memory_created": "bool",
+            "goal": "str",
+            "node": "str",
+            "priority": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ]
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 201
+  },
+  "run_start__mock-003": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "null",
+      "email_id": "str",
+      "reused": "bool",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "classification": "str",
+        "detected_tasks": "list<empty>",
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "message_id": "str",
+          "subject": "str"
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "candidate_memory_created": "bool",
+            "classification": "str",
+            "due_count": "int",
+            "episodic_memory_created": "bool",
+            "goal": "str",
+            "node": "str",
+            "priority": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ]
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 201
+  },
+  "run_start__mock-004": {
+    "body": {
+      "classification": "str",
+      "created_at": "str",
+      "draft": "null",
+      "email_id": "str",
+      "reused": "bool",
+      "risk_level": "str",
+      "state": {
+        "account_id": "str",
+        "applied_rules": [
+          {
+            "content": "str",
+            "memory_id": "str",
+            "rule_code": "str"
+          }
+        ],
+        "classification": "str",
+        "detected_tasks": [
+          {
+            "due_at": "null",
+            "due_text": "null",
+            "source": "str",
+            "status": "str",
+            "task_id": "str",
+            "title": "str"
+          }
+        ],
+        "email": {
+          "account_id": "str",
+          "body": "str",
+          "from": "str",
+          "message_id": "str",
+          "subject": "str"
+        },
+        "plan": {
+          "classification": "str",
+          "goal": "str",
+          "steps": [
+            {
+              "action": "str",
+              "effect": "str",
+              "order": "int",
+              "reason": "str",
+              "requires_approval": "bool",
+              "status": "str",
+              "tool": "str",
+              "tool_label": "str"
+            }
+          ],
+          "task_count": "int"
+        },
+        "priority": "str",
+        "priority_reasons": [
+          {
+            "code": "str",
+            "label": "str"
+          }
+        ],
+        "retrieved_memories": [
+          {
+            "account_id": "null",
+            "confidence": "float",
+            "contact_match": "bool",
+            "content": "str",
+            "created_at": "str",
+            "evidence_count": "int",
+            "evidence_group": "str",
+            "fingerprint": "null",
+            "importance": "float",
+            "match_reason": "str",
+            "memory_id": "str",
+            "memory_type": "str",
+            "score": "float",
+            "source_id": "str",
+            "source_type": "str",
+            "status": "str",
+            "structured_value": {
+              "action": "str",
+              "rule_code": "str"
+            },
+            "topic_match": "bool",
+            "updated_at": "str",
+            "user_id": "str",
+            "valid_from": "str",
+            "valid_to": "null",
+            "version": "int"
+          }
+        ],
+        "risk_level": "str",
+        "thread_id": "str",
+        "trace_events": [
+          {
+            "classification": "str",
+            "due_count": "int",
+            "elevated": "bool",
+            "goal": "str",
+            "memory_ids": [
+              "str"
+            ],
+            "node": "str",
+            "priority": "str",
+            "reason": "str",
+            "reason_codes": [
+              "str"
+            ],
+            "rule_codes": [
+              "str"
+            ],
+            "status": "str",
+            "step_count": "int",
+            "task_count": "int",
+            "tool_ids": [
+              "str"
+            ]
+          }
+        ],
+        "user_id": "str"
+      },
+      "status": "str",
+      "thread_id": "str",
+      "updated_at": "str"
+    },
+    "status": 201
+  },
+  "run_start_unknown": {
+    "error": {
+      "detail": "str"
+    },
+    "status": 404
+  },
+  "runs_list": {
+    "body": [
+      {
+        "classification": "str",
+        "created_at": "str",
+        "draft": "null",
+        "email_id": "str",
+        "risk_level": "str",
+        "state": {
+          "account_id": "str",
+          "applied_rules": [
+            {
+              "content": "str",
+              "memory_id": "str",
+              "rule_code": "str"
+            }
+          ],
+          "classification": "str",
+          "detected_tasks": [
+            {
+              "due_at": "null",
+              "due_text": "null",
+              "source": "str",
+              "status": "str",
+              "task_id": "str",
+              "title": "str"
+            }
+          ],
+          "email": {
+            "account_id": "str",
+            "body": "str",
+            "from": "str",
+            "message_id": "str",
+            "subject": "str"
+          },
+          "plan": {
+            "classification": "str",
+            "goal": "str",
+            "steps": [
+              {
+                "action": "str",
+                "effect": "str",
+                "order": "int",
+                "reason": "str",
+                "requires_approval": "bool",
+                "status": "str",
+                "tool": "str",
+                "tool_label": "str"
+              }
+            ],
+            "task_count": "int"
+          },
+          "priority": "str",
+          "priority_reasons": [
+            {
+              "code": "str",
+              "label": "str"
+            }
+          ],
+          "retrieved_memories": [
+            {
+              "account_id": "null",
+              "confidence": "float",
+              "contact_match": "bool",
+              "content": "str",
+              "created_at": "str",
+              "evidence_count": "int",
+              "evidence_group": "str",
+              "fingerprint": "null",
+              "importance": "float",
+              "match_reason": "str",
+              "memory_id": "str",
+              "memory_type": "str",
+              "score": "float",
+              "source_id": "str",
+              "source_type": "str",
+              "status": "str",
+              "structured_value": {
+                "action": "str",
+                "rule_code": "str"
+              },
+              "topic_match": "bool",
+              "updated_at": "str",
+              "user_id": "str",
+              "valid_from": "str",
+              "valid_to": "null",
+              "version": "int"
+            }
+          ],
+          "risk_level": "str",
+          "thread_id": "str",
+          "trace_events": [
+            {
+              "classification": "str",
+              "due_count": "int",
+              "elevated": "bool",
+              "goal": "str",
+              "memory_ids": [
+                "str"
+              ],
+              "node": "str",
+              "priority": "str",
+              "reason": "str",
+              "reason_codes": [
+                "str"
+              ],
+              "rule_codes": [
+                "str"
+              ],
+              "status": "str",
+              "step_count": "int",
+              "task_count": "int",
+              "tool_ids": [
+                "str"
+              ]
+            }
+          ],
+          "user_id": "str"
+        },
+        "status": "str",
+        "thread_id": "str",
+        "updated_at": "str"
+      }
+    ],
+    "status": 200
+  }
+}

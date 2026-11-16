@@ -22,6 +22,22 @@ from app.api_schemas import (
     MailAccountActivateRequest,
     StartRunRequest,
 )
+from app.api_models import (
+    AgentRunResponse,
+    ApprovalTaskResponse,
+    CalendarApprovalResponse,
+    CalendarDecisionResultResponse,
+    CalendarEventResponse,
+    CalendarFreeSlotResponse,
+    HealthResponse,
+    MailAccountStatusResponse,
+    MailConnectionTestResponse,
+    MailMessageResponse,
+    MailSyncResultResponse,
+    MemoryRecordResponse,
+    MessagePageResponse,
+    StartRunResponse,
+)
 from app.deepseek_model import DeepSeekModel, ModelProviderError
 from app.mock_model import MockModel
 from app.providers import CalendarProviderError, MailProviderError
@@ -92,7 +108,12 @@ def create_app(
         allow_headers=["Content-Type"],
     )
 
-    @application.get("/api/health", tags=["system"])
+    @application.get(
+        "/api/health",
+        tags=["system"],
+        response_model=HealthResponse,
+        response_model_exclude_unset=True,
+    )
     def health(request: Request) -> dict[str, str]:
         account = _service(request).account_status()
         service = _service(request)
@@ -103,11 +124,22 @@ def create_app(
             "model": getattr(service.model, "provider_name", "mock"),
         }
 
-    @application.get("/api/mail/account", tags=["mail"])
+    @application.get(
+        "/api/mail/account",
+        tags=["mail"],
+        response_model=MailAccountStatusResponse,
+        response_model_exclude_unset=True,
+    )
     def get_mail_account(request: Request) -> dict[str, Any]:
         return _service(request).account_status()
 
-    @application.post("/api/mail/account", status_code=201, tags=["mail"])
+    @application.post(
+        "/api/mail/account",
+        status_code=201,
+        tags=["mail"],
+        response_model=MailAccountStatusResponse,
+        response_model_exclude_unset=True,
+    )
     def bind_mail_account(payload: MailAccountBindRequest, request: Request) -> dict[str, Any]:
         try:
             return _service(request).bind_email_account(payload.provider, payload.email_address, payload.authorization_code.get_secret_value())
@@ -116,7 +148,12 @@ def create_app(
         except MailProviderError as exc:
             raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
-    @application.post("/api/mail/account/activate", tags=["mail"])
+    @application.post(
+        "/api/mail/account/activate",
+        tags=["mail"],
+        response_model=MailAccountStatusResponse,
+        response_model_exclude_unset=True,
+    )
     def activate_mail_account(payload: MailAccountActivateRequest, request: Request) -> dict[str, Any]:
         try:
             return _service(request).activate_saved_mail_account(payload.account_id)
@@ -128,7 +165,12 @@ def create_app(
         _service(request).unbind_mail_account()
         return Response(status_code=204)
 
-    @application.post("/api/mail/account/test", tags=["mail"])
+    @application.post(
+        "/api/mail/account/test",
+        tags=["mail"],
+        response_model=MailConnectionTestResponse,
+        response_model_exclude_unset=True,
+    )
     def test_mail_account(request: Request) -> dict[str, Any]:
         try:
             return _service(request).test_mail_connection()
@@ -137,7 +179,12 @@ def create_app(
         except MailProviderError as exc:
             raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
-    @application.post("/api/mail/sync", tags=["mail"])
+    @application.post(
+        "/api/mail/sync",
+        tags=["mail"],
+        response_model=MailSyncResultResponse,
+        response_model_exclude_unset=True,
+    )
     def sync_mail(request: Request) -> dict[str, Any]:
         try:
             return _service(request).sync_messages()
@@ -146,7 +193,12 @@ def create_app(
         except MailProviderError as exc:
             raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
 
-    @application.get("/api/messages", tags=["mail"])
+    @application.get(
+        "/api/messages",
+        tags=["mail"],
+        response_model=MessagePageResponse,
+        response_model_exclude_unset=True,
+    )
     def list_messages(
         request: Request,
         query: str = "",
@@ -157,7 +209,13 @@ def create_app(
             query=query, offset=offset, limit=limit
         )
 
-    @application.post("/api/runs", status_code=201, tags=["workflow"])
+    @application.post(
+        "/api/runs",
+        status_code=201,
+        tags=["workflow"],
+        response_model=StartRunResponse,
+        response_model_exclude_unset=True,
+    )
     def start_run(payload: StartRunRequest, request: Request, response: Response) -> dict[str, Any]:
         service = _service(request)
         try:
@@ -178,23 +236,38 @@ def create_app(
             response.status_code = 200
         return {**service.repository.get_run(result["thread_id"]), "reused": reused}
 
-    @application.get("/api/runs", tags=["workflow"])
+    @application.get(
+        "/api/runs",
+        tags=["workflow"],
+        response_model=list[AgentRunResponse],
+        response_model_exclude_unset=True,
+    )
     def list_runs(request: Request) -> list[dict[str, Any]]:
         return _service(request).repository.list_runs()
 
-    @application.get("/api/runs/{thread_id}", tags=["workflow"])
+    @application.get(
+        "/api/runs/{thread_id}",
+        tags=["workflow"],
+        response_model=AgentRunResponse,
+        response_model_exclude_unset=True,
+    )
     def get_run(thread_id: str, request: Request) -> dict[str, Any]:
         try:
             return _service(request).repository.get_run(thread_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    @application.get("/api/approvals", tags=["approval"])
+    @application.get(
+        "/api/approvals", tags=["approval"], response_model=list[ApprovalTaskResponse], response_model_exclude_unset=True
+    )
     def list_approvals(request: Request) -> list[dict[str, Any]]:
         return _service(request).list_pending_approvals()
 
     @application.post(
-        "/api/approvals/{thread_id}/decision", tags=["approval"]
+        "/api/approvals/{thread_id}/decision",
+        tags=["approval"],
+        response_model=AgentRunResponse,
+        response_model_exclude_unset=True,
     )
     def decide_approval(
         thread_id: str,
@@ -212,17 +285,30 @@ def create_app(
             raise HTTPException(status_code=502, detail=redact_sensitive(str(exc))) from exc
         return service.repository.get_run(thread_id)
 
-    @application.get("/api/memories", tags=["memory"])
+    @application.get(
+        "/api/memories",
+        tags=["memory"],
+        response_model=list[MemoryRecordResponse],
+        response_model_exclude_unset=True,
+    )
     def list_memories(request: Request) -> list[dict[str, Any]]:
         return _service(request).list_memories()
 
-    @application.post("/api/memories", status_code=201, tags=["memory"])
+    @application.post(
+        "/api/memories",
+        status_code=201,
+        tags=["memory"],
+        response_model=MemoryRecordResponse,
+        response_model_exclude_unset=True,
+    )
     def create_memory(
         payload: MemoryCreateRequest, request: Request
     ) -> dict[str, Any]:
         return _service(request).create_memory(**payload.model_dump())
 
-    @application.patch("/api/memories/{memory_id}", tags=["memory"])
+    @application.patch(
+        "/api/memories/{memory_id}", tags=["memory"], response_model=MemoryRecordResponse, response_model_exclude_unset=True
+    )
     def update_memory(
         memory_id: str,
         payload: MemoryUpdateRequest,
@@ -250,11 +336,21 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return Response(status_code=204)
 
-    @application.get("/api/calendar/events", tags=["calendar"])
+    @application.get(
+        "/api/calendar/events",
+        tags=["calendar"],
+        response_model=list[CalendarEventResponse],
+        response_model_exclude_unset=True,
+    )
     def list_calendar_events(request: Request) -> list[dict[str, Any]]:
         return _service(request).list_calendar_events()
 
-    @application.get("/api/calendar/free-slots", tags=["calendar"])
+    @application.get(
+        "/api/calendar/free-slots",
+        tags=["calendar"],
+        response_model=list[CalendarFreeSlotResponse],
+        response_model_exclude_unset=True,
+    )
     def find_calendar_free_slots(
         start: str, end: str, duration_minutes: int, request: Request
     ) -> list[dict[str, str]]:
@@ -265,12 +361,21 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    @application.get("/api/calendar/approvals", tags=["calendar"])
+    @application.get(
+        "/api/calendar/approvals",
+        tags=["calendar"],
+        response_model=list[CalendarApprovalResponse],
+        response_model_exclude_unset=True,
+    )
     def list_calendar_approvals(request: Request) -> list[dict[str, Any]]:
         return _service(request).list_calendar_approvals()
 
     @application.post(
-        "/api/calendar/proposals", status_code=201, tags=["calendar"]
+        "/api/calendar/proposals",
+        status_code=201,
+        tags=["calendar"],
+        response_model=CalendarApprovalResponse,
+        response_model_exclude_unset=True,
     )
     def propose_calendar_action(
         payload: CalendarProposalRequest, request: Request
@@ -285,7 +390,10 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post(
-        "/api/calendar/approvals/{task_id}/decision", tags=["calendar"]
+        "/api/calendar/approvals/{task_id}/decision",
+        tags=["calendar"],
+        response_model=CalendarDecisionResultResponse,
+        response_model_exclude_unset=True,
     )
     def decide_calendar_action(
         task_id: str,
