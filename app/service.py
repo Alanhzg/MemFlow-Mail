@@ -461,21 +461,30 @@ class MailWorkflowService:
         thread_id: str,
         decision: dict[str, Any],
     ) -> dict[str, Any]:
-        """校验审批结果，并从 SQLite 检查点恢复相同线程。"""
+        """校验审批结果，并从 SQLite 检查点恢复相同线程。
 
-        task = self.repository.get_approval(thread_id)
-        if task["status"] != "pending":
-            raise ValueError("审批任务已经处理，不能重复恢复")
+        先做原子占用再执行图：并发提交同一审批时只有第一个请求能拿到
+        pending -> processing 的状态迁移，其余直接 409，从而保证外部
+        发信动作不会被重复执行。执行失败则退回 pending 供用户重试。
+        """
+
+        self.repository.get_approval(thread_id)
         validated = ApprovalDecision.model_validate(decision).model_dump()
+        if not self.repository.claim_approval(thread_id):
+            raise ValueError("审批任务已经处理，不能重复恢复")
         config = {"configurable": {"thread_id": thread_id}}
         try:
             result = self.graph.invoke(Command(resume=validated), config)
         except MailProviderError as exc:
+            self.repository.release_approval(thread_id)
             account = self.repository.get_mail_account()
             if account is not None:
                 self.repository.save_sync_result(
                     account["account_id"], status="error", error=redact_sensitive(str(exc))
                 )
+            raise
+        except BaseException:
+            self.repository.release_approval(thread_id)
             raise
         self.repository.complete_approval(thread_id, validated)
         self.repository.save_run(result, "completed")
@@ -551,7 +560,7 @@ class MailWorkflowService:
         feedback: str | None,
     ) -> dict[str, Any]:
         task = self.repository.get_calendar_approval(task_id)
-        if task["status"] != "pending":
+        if not self.repository.claim_calendar_approval(task_id):
             raise ValueError("日程审批已经处理")
         final_event = event or task["event"]
         result: dict[str, Any] = {
@@ -559,27 +568,31 @@ class MailWorkflowService:
             "status": "rejected",
             "action": task["action"],
         }
-        if decision == "approve":
-            if task["action"] in {"create", "update"}:
-                conflicts = self.find_calendar_conflicts(
-                    final_event,
-                    exclude_event_id=task["event_id"],
-                )
-                if conflicts:
-                    titles = "、".join(item["title"] for item in conflicts)
-                    raise ValueError(f"日程时间冲突，请先调整时间：{titles}")
-            if task["action"] == "create":
-                saved = self.calendar_provider.create_event(final_event)
-                self.repository.save_calendar_event(saved)
-                result = {"executed": True, "status": "created", "event": saved}
-            elif task["action"] == "update":
-                saved = self.calendar_provider.update_event(task["event_id"], final_event)
-                self.repository.save_calendar_event(saved)
-                result = {"executed": True, "status": "updated", "event": saved}
-            elif task["action"] == "delete":
-                deleted = self.calendar_provider.delete_event(task["event_id"])
-                self.repository.delete_calendar_event(task["event_id"])
-                result = {"executed": True, "status": "deleted", **deleted}
+        try:
+            if decision == "approve":
+                if task["action"] in {"create", "update"}:
+                    conflicts = self.find_calendar_conflicts(
+                        final_event,
+                        exclude_event_id=task["event_id"],
+                    )
+                    if conflicts:
+                        titles = "、".join(item["title"] for item in conflicts)
+                        raise ValueError(f"日程时间冲突，请先调整时间：{titles}")
+                if task["action"] == "create":
+                    saved = self.calendar_provider.create_event(final_event)
+                    self.repository.save_calendar_event(saved)
+                    result = {"executed": True, "status": "created", "event": saved}
+                elif task["action"] == "update":
+                    saved = self.calendar_provider.update_event(task["event_id"], final_event)
+                    self.repository.save_calendar_event(saved)
+                    result = {"executed": True, "status": "updated", "event": saved}
+                elif task["action"] == "delete":
+                    deleted = self.calendar_provider.delete_event(task["event_id"])
+                    self.repository.delete_calendar_event(task["event_id"])
+                    result = {"executed": True, "status": "deleted", **deleted}
+        except BaseException:
+            self.repository.release_calendar_approval(task_id)
+            raise
         self.repository.complete_calendar_approval(
             task_id,
             {

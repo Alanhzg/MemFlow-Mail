@@ -179,6 +179,22 @@ class SQLiteRepository:
                 if latest_account is not None:
                     connection.execute("UPDATE mail_accounts SET is_active=1 WHERE account_id=?", (latest_account["account_id"],))
             self._upgrade_memory_schema(connection)
+            self._recover_stale_claims(connection)
+
+    @staticmethod
+    def _recover_stale_claims(connection: sqlite3.Connection) -> None:
+        """回收上次进程中断时残留的审批占用。
+
+        本应用按单进程运行，启动时仍处于 processing 的审批任务必然是上次
+        进程退出或崩溃时未完成的占用，直接恢复为 pending 让用户重新决定。
+        """
+
+        now = _now()
+        for table in ("approval_tasks", "calendar_approval_tasks"):
+            connection.execute(
+                f"UPDATE {table} SET status='pending', updated_at=? WHERE status='processing'",
+                (now,),
+            )
 
     @staticmethod
     def _upgrade_memory_schema(connection: sqlite3.Connection) -> None:
@@ -535,6 +551,37 @@ class SQLiteRepository:
             )
         return self.get_approval(thread_id)
 
+    def claim_approval(self, thread_id: str) -> bool:
+        """原子占用一条待审批任务，返回是否为本次调用抢到。
+
+        状态迁移 pending -> processing 由单条 UPDATE 完成，并发调用时
+        只有一个能得到 rowcount=1，其余立刻失败，不会重复执行外部动作。
+        """
+
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE approval_tasks
+                SET status='processing', updated_at=?
+                WHERE thread_id=? AND status='pending'
+                """,
+                (_now(), thread_id),
+            )
+            return cursor.rowcount == 1
+
+    def release_approval(self, thread_id: str) -> None:
+        """执行失败时把占用退回 pending，允许用户重试。"""
+
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE approval_tasks
+                SET status='pending', updated_at=?
+                WHERE thread_id=? AND status='processing'
+                """,
+                (_now(), thread_id),
+            )
+
     def complete_approval(self, thread_id: str, decision: dict[str, Any]) -> None:
         status = "approved" if decision["decision"] == "approve" else "rejected"
         with self._connect() as connection:
@@ -542,7 +589,7 @@ class SQLiteRepository:
                 """
                 UPDATE approval_tasks
                 SET status=?, decision_json=?, updated_at=?
-                WHERE thread_id=? AND status='pending'
+                WHERE thread_id=? AND status IN ('pending', 'processing')
                 """,
                 (status, json.dumps(decision, ensure_ascii=False), _now(), thread_id),
             )
@@ -634,6 +681,33 @@ class SQLiteRepository:
             ).fetchall()
         return [self.get_calendar_approval(row["task_id"]) for row in rows]
 
+    def claim_calendar_approval(self, task_id: str) -> bool:
+        """原子占用一条待审批日程操作，避免并发创建重复事件。"""
+
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE calendar_approval_tasks
+                SET status='processing', updated_at=?
+                WHERE task_id=? AND status='pending'
+                """,
+                (_now(), task_id),
+            )
+            return cursor.rowcount == 1
+
+    def release_calendar_approval(self, task_id: str) -> None:
+        """冲突或写入失败时退回 pending，让用户调整后重试。"""
+
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE calendar_approval_tasks
+                SET status='pending', updated_at=?
+                WHERE task_id=? AND status='processing'
+                """,
+                (_now(), task_id),
+            )
+
     def complete_calendar_approval(
         self, task_id: str, decision: dict[str, Any]
     ) -> None:
@@ -643,7 +717,7 @@ class SQLiteRepository:
                 """
                 UPDATE calendar_approval_tasks
                 SET status=?, decision_json=?, updated_at=?
-                WHERE task_id=? AND status='pending'
+                WHERE task_id=? AND status IN ('pending', 'processing')
                 """,
                 (status, json.dumps(decision, ensure_ascii=False), _now(), task_id),
             )

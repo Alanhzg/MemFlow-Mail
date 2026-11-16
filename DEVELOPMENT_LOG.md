@@ -715,3 +715,18 @@
 - 明确仓库根目录、工作目录、前后端端口、Vite API 代理地址、打开的页面和退出方法。
 - 安全体验模式使用独立 SQLite 与加密密钥，默认不主动连接真实邮箱或 DeepSeek；补充端口占用和 API 代理排查说明。
 - 恢复 QQ 邮箱绑定说明，并标注真实邮箱联调应使用普通开发模式。
+
+## 2026-11-16：修复审批并发重复执行并补 CI 前置校验
+
+- 定位到 `MailWorkflowService.resume` 的检查与执行分离竞态：先读 `status='pending'` 再 `invoke`，两个并发审批请求都能通过校验，各自恢复同一 thread，导致同一封邮件可能被重复发送。
+- 审批状态改为 `pending -> processing -> approved/rejected` 三态流转。新增 `claim_approval` / `claim_calendar_approval`，用单条 `UPDATE ... WHERE status='pending'` 的 `rowcount` 做原子占用，并发的第二个请求直接返回 409。
+- 执行失败（Provider 异常、日程冲突等）通过 `release_approval` 退回 `pending`，保留原有的重试能力；日程冲突不再消耗审批任务。
+- 启动时回收上次进程中断残留的 `processing` 占用，避免审批任务卡死。
+- 修复 `f8452c7` 引入的两处回归：`MailAccountStatus` 补 `saved_accounts` 字段解决 `tsc` 报错，`test_api` 同步未绑定邮箱提示文案。
+- 新增 5 项测试覆盖并发发信、失败重试、崩溃恢复和日历并发。经反向验证，去掉原子占用后并发用例会分别产生 4 次发信和 4 个重复日程。
+- 新增 `scripts/verify.ps1`，一次跑完 `pytest`、`tsc --noEmit` 和 `vite build`；`.github/workflows/ci.yml` 预留 Windows runner 版本，待补充 `workflow` scope 后推送。
+
+### 验证
+
+- `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1`：134 项 pytest 全通过，`typecheck` 与生产构建通过。
+- 并发用例前后对比：修复前 4 次发信 / 4 个重复日程，修复后各 1 次。

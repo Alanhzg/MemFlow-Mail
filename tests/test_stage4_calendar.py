@@ -1,5 +1,8 @@
 """阶段4日程建议和 HITL 日历测试。Stage 4 calendar and HITL tests."""
 
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import pytest
@@ -292,3 +295,76 @@ def test_email_calendar_suggestion_becomes_pending_calendar_approval(tmp_path):
     assert len(pending) == 1
     assert pending[0]["source_thread_id"] == "calendar-from-email"
     assert pending[0]["action"] == "create"
+
+
+def test_calendar_approval_conflict_releases_claim_for_retry(tmp_path):
+    """冲突不算处理完成：退回待审批，用户调整时间后可以再次批准。"""
+
+    with TestClient(create_app(tmp_path / "calendar.sqlite3")) as client:
+        first_task = client.post(
+            "/api/calendar/proposals", json={"action": "create", "event": _event()}
+        ).json()
+        client.post(f"/api/calendar/approvals/{first_task['task_id']}/decision", json={"decision": "approve"})
+
+        overlapping = {**_event(), "title": "重叠会议", "start_at": "2026-09-25T15:30:00+08:00"}
+        conflict_task = client.post(
+            "/api/calendar/proposals", json={"action": "create", "event": overlapping}
+        ).json()
+        blocked = client.post(
+            f"/api/calendar/approvals/{conflict_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+        still_pending = client.get("/api/calendar/approvals").json()
+
+        adjusted = {**_event(), "title": "调整后会议", "start_at": "2026-09-26T10:00:00+08:00", "end_at": "2026-09-26T11:00:00+08:00"}
+        retried = client.post(
+            f"/api/calendar/approvals/{conflict_task['task_id']}/decision",
+            json={"decision": "approve", "event": adjusted},
+        )
+        repeated = client.post(
+            f"/api/calendar/approvals/{conflict_task['task_id']}/decision",
+            json={"decision": "approve"},
+        )
+
+    assert blocked.status_code == 409
+    assert [task["task_id"] for task in still_pending] == [conflict_task["task_id"]]
+    assert retried.status_code == 200
+    assert retried.json()["status"] == "created"
+    assert repeated.status_code == 409
+
+
+class _SlowCalendarProvider(MockCalendarProvider):
+    """放慢写入，确保并发批准请求会真正重叠在一起。"""
+
+    def create_event(self, event):
+        time.sleep(0.25)
+        return super().create_event(event)
+
+
+def test_concurrent_calendar_approval_creates_one_event(tmp_path):
+    provider = _SlowCalendarProvider()
+    with MailWorkflowService(
+        tmp_path / "calendar.sqlite3", calendar_provider=provider
+    ) as service:
+        task = service.propose_calendar_action(
+            action="create", event_id=None, event=_event()
+        )
+        barrier = threading.Barrier(4)
+
+        def approve(_: int) -> str:
+            barrier.wait()
+            try:
+                service.decide_calendar_action(
+                    task["task_id"], decision="approve", event=None, feedback=None
+                )
+                return "approved"
+            except ValueError:
+                return "conflict"
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes = list(pool.map(approve, range(4)))
+
+        events = service.list_calendar_events()
+
+    assert outcomes.count("approved") == 1
+    assert len(events) == 1

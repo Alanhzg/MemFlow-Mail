@@ -1,8 +1,14 @@
 """测试阶段1服务和跨进程式恢复。Tests for the stage 1 workflow service."""
 
+import sqlite3
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
+
 from app.persistence import SQLiteRepository
+from app.providers import MailProviderError, MockMailProvider
 from app.service import MailWorkflowService
 
 
@@ -79,3 +85,96 @@ def test_concurrent_starts_create_one_pending_approval(tmp_path):
     assert len({result["thread_id"] for result in results}) == 1
     assert len(runs) == 1
     assert len(approvals) == 1
+
+
+class _CountingProvider(MockMailProvider):
+    """统计真实发信次数，并故意放慢以便让并发请求形成竞争窗口。"""
+
+    def __init__(self, *, delay: float = 0.0) -> None:
+        super().__init__()
+        self.send_calls = 0
+        self.delay = delay
+        self._lock = threading.Lock()
+
+    def send_reply(self, reply, *, idempotency_key):
+        with self._lock:
+            self.send_calls += 1
+        if self.delay:
+            time.sleep(self.delay)
+        return super().send_reply(reply, idempotency_key=idempotency_key)
+
+
+class _FailingOnceProvider(_CountingProvider):
+    """首次发信失败，用于验证审批可以退回 pending 后重试。"""
+
+    def send_reply(self, reply, *, idempotency_key):
+        with self._lock:
+            self.send_calls += 1
+        if self.send_calls == 1:
+            raise MailProviderError("模拟网络中断", code="connection_failed")
+        return MockMailProvider.send_reply(self, reply, idempotency_key=idempotency_key)
+
+
+def test_concurrent_resume_sends_reply_exactly_once(tmp_path):
+    provider = _CountingProvider(delay=0.25)
+    with MailWorkflowService(tmp_path / "memflow.sqlite3", provider=provider) as service:
+        service.start("mock-001", thread_id="race-thread")
+        barrier = threading.Barrier(4)
+
+        def approve(_: int) -> str:
+            barrier.wait()
+            try:
+                service.resume("race-thread", {"decision": "approve"})
+                return "approved"
+            except ValueError:
+                return "conflict"
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes = list(pool.map(approve, range(4)))
+
+        task = service.repository.get_approval("race-thread")
+
+    assert outcomes.count("approved") == 1
+    assert outcomes.count("conflict") == 3
+    assert provider.send_calls == 1
+    assert task["status"] == "approved"
+
+
+def test_failed_send_releases_claim_so_user_can_retry(tmp_path):
+    provider = _FailingOnceProvider()
+    with MailWorkflowService(tmp_path / "memflow.sqlite3", provider=provider) as service:
+        service.start("mock-001", thread_id="retry-thread")
+
+        with pytest.raises(MailProviderError):
+            service.resume("retry-thread", {"decision": "approve"})
+        after_failure = service.repository.get_approval("retry-thread")
+
+        final = service.resume("retry-thread", {"decision": "approve"})
+        after_retry = service.repository.get_approval("retry-thread")
+
+    assert after_failure["status"] == "pending"
+    assert final["execution_result"]["executed"] is True
+    assert after_retry["status"] == "approved"
+    assert provider.send_calls == 2
+
+
+def test_stale_processing_claim_is_recovered_on_restart(tmp_path):
+    db_path = tmp_path / "memflow.sqlite3"
+    first = MailWorkflowService(db_path)
+    first.start("mock-001", thread_id="stale-thread")
+    first.close()
+
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            "UPDATE approval_tasks SET status='processing' WHERE thread_id='stale-thread'"
+        )
+
+    second = MailWorkflowService(db_path)
+    recovered = second.repository.get_approval("stale-thread")
+    visible = second.repository.list_pending_approvals()
+    final = second.resume("stale-thread", {"decision": "reject"})
+    second.close()
+
+    assert recovered["status"] == "pending"
+    assert [task["thread_id"] for task in visible] == ["stale-thread"]
+    assert final["execution_result"]["executed"] is False
