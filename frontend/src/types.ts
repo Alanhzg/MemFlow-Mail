@@ -120,6 +120,9 @@ export interface ApprovalTask {
   task_id: string;
   thread_id: string;
   status: string;
+  decision?: { decision?: string; feedback?: string | null } | null;
+  created_at: string;
+  updated_at: string;
   request: {
     action: string;
     risk_level: string;
@@ -158,6 +161,7 @@ export interface ApprovalTask {
 
 export interface MemoryRecord {
   memory_id: string;
+  user_id: string;
   account_id?: string | null;
   memory_type: string;
   content: string;
@@ -169,6 +173,11 @@ export interface MemoryRecord {
   version: number;
   evidence_count: number;
   structured_value: Record<string, unknown>;
+  fingerprint?: string | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+  created_at: string;
+  updated_at: string;
   score?: number;
 }
 
@@ -191,9 +200,13 @@ export interface CalendarEvent {
 
 export interface CalendarApproval {
   task_id: string;
+  source_id: string;
   source_thread_id?: string | null;
   action: "create" | "update" | "delete";
   event_id?: string | null;
   status: string;
+  decision?: { decision?: string; feedback?: string | null } | null;
+  created_at: string;
+  updated_at: string;
   event: CalendarEvent;
 }

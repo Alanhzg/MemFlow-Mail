@@ -11,3 +11,6 @@ frontend/test-results/
 
 .review_tmp/
 .alma-snapshots
+
+# 本地生成的验证报告
+verification-report.html
