@@ -68,6 +68,13 @@ export default function App() {
   const [selectedEmailId, setSelectedEmailId] = useState("");
   const [selectedRunId, setSelectedRunId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [streaming, setStreaming] = useState<{
+    active: boolean;
+    nodes: string[];
+    draft: string;
+    startedAt: number;
+    firstTokenMs: number | null;
+  }>({ active: false, nodes: [], draft: "", startedAt: 0, firstTokenMs: null });
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -199,18 +206,56 @@ export default function App() {
   async function startRun() {
     if (!selectedEmailId) return;
     setBusy(true);
+    setStreaming({
+      active: true,
+      nodes: [],
+      draft: "",
+      startedAt: Date.now(),
+      firstTokenMs: null,
+    });
+    let threadId = "";
+    let failed: string | null = null;
     try {
-      const run = await api.startRun(selectedEmailId, selectedEmailRun?.status === "completed");
-      setSelectedRunId(run.thread_id);
-      const draftMetadata = run.state.draft_metadata as { warning?: string } | undefined;
-      if (run.reused) setNotice(run.status === "pending_approval" ? "已有待审批任务，已打开原任务。" : "已打开这封邮件的现有处理结果。");
-      else if (draftMetadata?.warning) setNotice(draftMetadata.warning);
-      setPage(run.status === "pending_approval" ? "approvals" : "trace");
+      await api.startRunStream(
+        selectedEmailId,
+        selectedEmailRun?.status === "completed",
+        (event) => {
+          if (event.type === "started") {
+            threadId = event.thread_id;
+          } else if (event.type === "node") {
+            setStreaming((current) => ({
+              ...current,
+              nodes: [...current.nodes, event.node],
+            }));
+          } else if (event.type === "draft_delta") {
+            setStreaming((current) => ({
+              ...current,
+              draft: current.draft + event.value,
+              firstTokenMs:
+                current.firstTokenMs ?? Date.now() - current.startedAt,
+            }));
+          } else if (event.type === "draft_reset") {
+            setStreaming((current) => ({ ...current, draft: "" }));
+          } else if (event.type === "interrupt") {
+            threadId = event.thread_id;
+          } else if (event.type === "done") {
+            threadId = event.thread_id;
+          } else if (event.type === "error") {
+            failed = event.detail;
+          }
+        },
+      );
+      if (failed) throw new Error(failed);
+      if (threadId) setSelectedRunId(threadId);
+      const elapsed = Date.now() - streaming.startedAt;
+      setNotice(`处理完成 · ${(elapsed / 1000).toFixed(1)}s`);
+      setPage("approvals");
       reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "启动失败");
     } finally {
       setBusy(false);
+      setStreaming((current) => ({ ...current, active: false }));
     }
   }
 
@@ -403,6 +448,37 @@ export default function App() {
         </header>
         {error && <div className="alert">{error}<button onClick={() => setError("")}>×</button></div>}
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+        {streaming.active && (
+          <section className="stream-panel" data-testid="stream-panel">
+            <header>
+              <span className="stream-dot" />
+              <strong>
+                {streaming.draft
+                  ? "正在生成回复草稿…"
+                  : streaming.nodes.length
+                    ? "正在分析邮件…"
+                    : "正在启动处理…"}
+              </strong>
+              <span className="stream-metrics">
+                {streaming.nodes.length} 个节点
+                {streaming.firstTokenMs !== null && ` · 首字 ${streaming.firstTokenMs}ms`}
+              </span>
+            </header>
+            <div className="stream-nodes">
+              {streaming.nodes.map((node, index) => (
+                <span key={`${node}-${index}`} className="stream-node">
+                  {node}
+                </span>
+              ))}
+            </div>
+            {streaming.draft && (
+              <div className="stream-draft">
+                {streaming.draft}
+                <span className="stream-caret" />
+              </div>
+            )}
+          </section>
+        )}
         {helpOpen && <PageGuide page={page} />}
 
         {page === "account" && <AccountPanel account={account} busy={busy} connectionFeedback={connectionFeedback} onBind={bindQQ} onActivate={activateMailAccount} onTest={testQQ} onSync={syncQQ} onUnbind={unbindQQ} />}

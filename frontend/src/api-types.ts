@@ -281,6 +281,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Run Stream
+         * @description 以 SSE 流式返回一次运行过程。
+         *
+         *     与 `POST /api/runs` 语义一致，额外在每个节点完成时推送进度，
+         *     并在草稿生成阶段推送文本增量，前端可增量渲染。
+         *
+         *     事件序列：`started` → 若干 `node` / `draft_delta` → `draft_done`
+         *     → 可能 `interrupt` → `done`；异常时推送 `error` 并结束。
+         */
+        post: operations["start_run_stream_api_runs_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{thread_id}": {
         parameters: {
             query?: never;
@@ -1755,6 +1781,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StartRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_run_stream_api_runs_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

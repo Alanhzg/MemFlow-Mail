@@ -79,6 +79,17 @@ export interface AgentRunSummary {
 export type AgentRunPage = PagedResult<AgentRunSummary>;
 export type MemoryPage = PagedResult<MemoryRecord>;
 
+/** SSE 流式事件，与后端 `start_stream` 产出的结构一一对应。 */
+export type StreamEvent =
+  | { type: "started"; thread_id: string }
+  | { type: "node"; node: string }
+  | { type: "draft_delta"; kind?: string; value: string }
+  | { type: "draft_done"; value: string }
+  | { type: "draft_reset" }
+  | { type: "interrupt"; thread_id: string }
+  | { type: "done"; reused: boolean; thread_id: string; status?: string; classification?: string }
+  | { type: "error"; status: number; detail: string };
+
 export interface TraceEvent {
   node: string;
   status: string;

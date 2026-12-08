@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import httpx
@@ -38,9 +39,10 @@ class DeepSeekModel(MockModel):
         self.timeout_seconds = timeout_seconds
         self._post = post or httpx.post
 
-    def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
-        """结合发件人、邮件内容和可见记忆生成可直接发送的正文。"""
-
+    def _build_prompt(
+        self, email: dict[str, Any], memories: list[dict[str, Any]]
+    ) -> str:
+        """构建用户消息。流式与非流式共用，避免两份措辞漂移。"""
         relevant_memory_text = "\n".join(
             f"- {item.get('content', '')}"
             for item in memories
@@ -69,6 +71,31 @@ class DeepSeekModel(MockModel):
             f"用户明确设置的通用偏好：\n{general_preference_text}\n\n"
             f"系统背景规则（不得降低安全等级）：\n{rule_text}"
         )
+        return prompt
+
+    @staticmethod
+    def _system_prompt() -> str:
+        return (
+            "你是个人邮件助理。生成简洁、自然、与来信人和语境匹配的"
+            "中文邮件回复，只返回最终正文。"
+        )
+
+    @staticmethod
+    def _applied_memory_ids(memories: list[dict[str, Any]]) -> list[str]:
+        """计算草稿实际引用的记忆 ID，流式与非流式共用同一规则。"""
+
+        return [
+            str(item["memory_id"])
+            for item in memories
+            if item.get("memory_id")
+            and item.get("content")
+            and item.get("evidence_group") in {"relevant", "general_preference"}
+        ]
+
+    def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
+        """结合发件人、邮件内容和可见记忆生成可直接发送的正文。"""
+
+        prompt = self._build_prompt(email, memories)
         warning = "DeepSeek 返回异常响应"
         for attempt in range(2):
             try:
@@ -84,10 +111,7 @@ class DeepSeekModel(MockModel):
                         "messages": [
                             {
                                 "role": "system",
-                                "content": (
-                                    "你是个人邮件助理。生成简洁、自然、与来信人和语境匹配的"
-                                    "中文邮件回复，只返回最终正文。"
-                                ),
+                                "content": self._system_prompt(),
                             },
                             {"role": "user", "content": prompt},
                         ],
@@ -204,6 +228,75 @@ class DeepSeekModel(MockModel):
             # 本地模板不调用模型，没有 Token 消耗；None 表示"未发生"而非"消耗 0"
             usage=None,
         )
+
+    def draft_stream(
+        self,
+        email: dict[str, Any],
+        memories: list[dict[str, Any]],
+        *,
+        metadata_sink: dict[str, Any] | None = None,
+    ) -> Iterator[str]:
+        """流式生成草稿正文，逐块产出文本增量。
+
+        与 :meth:`draft` 的关键差异：这里不做重试与回退——增量已经推送给
+        调用方，中途失败无法回收。调用方负责在异常时提示用户重新生成。
+
+        ``metadata_sink`` 会在流结束时写入 ``usage`` 与
+        ``applied_memory_ids``，供节点复用，避免在节点里重写筛选逻辑。
+
+        实测（DeepSeek flash，本机）：首字节约 1.4s，非流式完整响应约 1.8s。
+        """
+
+        if metadata_sink is not None:
+            metadata_sink.setdefault("applied_memory_ids", self._applied_memory_ids(memories))
+
+        prompt = self._build_prompt(email, memories)
+        payload = {
+            "model": self.model,
+            "thinking": {"type": "disabled"},
+            "messages": [
+                {"role": "system", "content": self._system_prompt()},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.3,
+            "max_tokens": 800,
+            "stream": True,
+            # 让最后一个 chunk 携带 usage，否则流式路径拿不到 Token 数据
+            "stream_options": {"include_usage": True},
+        }
+        with httpx.stream(
+            "POST",
+            f"{self.base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=self.timeout_seconds,
+        ) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line or not line.startswith("data: "):
+                    continue
+                data = line[6:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                usage = chunk.get("usage")
+                if usage and metadata_sink is not None:
+                    parsed = self._parse_usage(usage)
+                    metadata_sink["usage"] = parsed.model_dump() if parsed else None
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                piece = delta.get("content")
+                if piece:
+                    yield piece
+
 
     def safe_configuration(self) -> dict[str, str]:
         """返回不包含 API Key 的模型配置，供健康检查展示。"""

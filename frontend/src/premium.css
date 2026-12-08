@@ -283,3 +283,67 @@ input:focus,select:focus,textarea:focus { border-color:#7aa8fa; box-shadow:0 0 0
   .calendar-side-column { grid-template-columns:1fr; }.calendar-day { min-height:66px; }.calendar-day-event-label { width:7px; height:7px; padding:0; color:transparent; }.calendar-day-event-label::before { inset:0; width:7px; height:7px; }.calendar-month-panel .calendar-toolbar { align-items:center; flex-direction:row; }.calendar-navigation { width:auto; }
   .trace-evidence { grid-template-columns:1fr; }.trace-evidence > header { grid-column:auto; }.trace-evidence-section { border-right:0; border-bottom:1px solid var(--line-soft); }.trace-plan-steps { grid-template-columns:1fr; }.trace-plan-step:nth-last-child(2) { border-bottom:1px solid var(--line-soft); }
 }
+
+/* 流式处理进度面板：在处理过程中展示节点推进与草稿增量 */
+.stream-panel {
+  margin: 0 0 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--line, #e3e8ef);
+  border-left: 3px solid #2f81f7;
+  border-radius: 8px;
+  background: #f7faff;
+}
+.stream-panel header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.stream-panel header strong { font-weight: 600; }
+.stream-metrics {
+  margin-left: auto;
+  font-size: 12px;
+  color: #6b7785;
+  font-variant-numeric: tabular-nums;
+}
+.stream-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #2f81f7;
+  animation: stream-pulse 1s ease-in-out infinite;
+}
+@keyframes stream-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.8); }
+}
+.stream-nodes {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 10px;
+}
+.stream-node {
+  font-size: 11.5px;
+  font-family: ui-monospace, Consolas, monospace;
+  color: #2c3e50;
+  background: #e8f0fd;
+  border-radius: 4px;
+  padding: 2px 7px;
+}
+.stream-draft {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #e3e8ef;
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  color: #1f2937;
+}
+.stream-caret {
+  display: inline-block;
+  width: 2px; height: 14px;
+  margin-left: 2px;
+  background: #2f81f7;
+  vertical-align: text-bottom;
+  animation: stream-blink .9s step-end infinite;
+}
+@keyframes stream-blink { 50% { opacity: 0; } }

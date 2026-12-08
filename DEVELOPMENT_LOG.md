@@ -871,3 +871,41 @@
 - `scripts/verify.ps1`：ruff 通过，**225 项 pytest 全绿**，typecheck 与生产构建通过。
 - 基准明细与口径写入 `docs/benchmarks/README_v1.0.md`，路线文档 §7.3 对照表已填入真实基线。
 
+## 2026-12-08：阶段5 A 方案 —— 流式输出（SSE）
+
+- 先做了三项实测，推翻了「优化 Prompt 可大幅降延迟」的假设：
+  - **缓存命中不降延迟**：前缀命中 84% 时延迟 2045ms，未命中时 1818ms。
+  - **prompt 长度几乎不是变量**：40 tokens 时 1152ms，2515 tokens 时 1508ms。
+  - **输出长度才是变量**：约 7ms/输出 token；另有约 1150ms 固定开销（网络+排队，占 71%，不可优化）。
+  - 因此裁剪 Prompt 的真实空间 < 10%，改为缩短用户**感知**等待。
+- 新增流式能力，保留全部原有同步路径：
+  - `DeepSeekModel.draft_stream()` 走 `stream_options.include_usage`，最后一帧解析 usage。
+  - `MockModel.draft_stream()` 按句切分，使 Mock 与真实模型走同一代码路径。
+  - `nodes.draft_reply` 双路径：有 `stream_writer` 用流式，否则一次性生成。
+  - `service.start_stream()` 复用/冲突规则与 `start_with_result` 完全一致。
+  - `POST /api/runs/stream` 返回 SSE：`started → node* → draft_delta* → draft_done → [interrupt] → done`。
+  - 前端 `api.startRunStream()` + 流式面板（节点进度环形指示、草稿增量渲染、实时首字耗时）。
+- 修复实现过程中的两处缺陷：
+  - **元数据不同源**：曾在节点里重写 `applied_memory_ids` 筛选逻辑，导致多出 policy 记忆。改为 `metadata_sink`：由模型回传，两条路径共用同一规则。该 bug 由 `test_mock_draft_changes_when_relevant_memory_is_disabled` 抓到。
+  - **流式 usage 缺失**：未加 `stream_options.include_usage` 时流式路径拿不到 Token 数据，且 `meta` 的条件判断写反导致恒为 None。
+
+### 实测结果（DeepSeek flash，25 封）
+
+| 指标 | 值 |
+|---|---:|
+| 首字延迟 p50（TTFT） | **1340 ms** |
+| 首字延迟 p95 | **1678 ms** |
+| 非流式完整耗时 p50 | 1493 ms |
+| 流式完整耗时 p50 | 1782 ms |
+| 每封 Token | 738.2 |
+| 前缀缓存命中率 | 34%–69% |
+
+**用户感知等待从 1493ms 降到 1340ms（-10.2%）**。早期用合成 prompt 测得 -24%，真实邮件只有 -10%，差异原因是真实输出更短（44 vs 59 tokens）且固定开销占比更高；两套数字不混用。
+
+### 验证
+
+- 新增 2 项流式专项测试：`metadata_sink` 回传、流式最后一帧 usage 解析。
+- e2e 增加流式断言：进度面板出现 → 处理完成后消失，并保存 `stream.png` 截图。
+- `scripts/verify.ps1`：ruff 通过（修复一处漏导入 `Iterator`），**227 项 pytest 全绿**，typecheck 与生产构建通过。
+- 实测报告写入 `docs/benchmarks/streaming_v1.0.md`。
+

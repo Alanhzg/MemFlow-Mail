@@ -221,6 +221,37 @@ class MockModel:
             applied_memory_ids=applied_ids,
         )
 
+    def draft_stream(
+        self,
+        email: dict[str, Any],
+        memories: list[dict[str, Any]],
+        *,
+        metadata_sink: dict[str, Any] | None = None,
+    ):
+        """按句切分输出，模拟真实模型的增量流。
+
+        Mock 没有真实的 token 流，但接口一致才能让上层（节点与 SSE 端点）
+        在 Mock 与 DeepSeek 下走同一条代码路径，避免只在真实模型上才暴露问题。
+
+        ``metadata_sink`` 由调用方传入，流结束时写入 ``applied_memory_ids``
+        与 ``usage``。这样两条路径共用同一份筛选逻辑，不会各自漂移。
+        """
+
+        result = self.draft(email, memories)
+        if metadata_sink is not None:
+            metadata_sink["applied_memory_ids"] = list(result.applied_memory_ids)
+            metadata_sink["usage"] = (
+                result.usage.model_dump() if result.usage is not None else None
+            )
+        buffer = ""
+        for char in result.body:
+            buffer += char
+            if char in "。！？\n" and buffer.strip():
+                yield buffer
+                buffer = ""
+        if buffer:
+            yield buffer
+
     @staticmethod
     def _deadline_from_email(email: dict[str, Any]) -> str | None:
         text = f"{email.get('subject', '')} {email.get('body', '')}"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
 from datetime import timedelta
@@ -19,6 +20,8 @@ from app.schemas import ApprovalDecision
 from app.state import MailAgentState
 from app.tasks import extract_email_tasks
 from app.tool_registry import build_action_plan, validate_action_plan
+
+logger = logging.getLogger(__name__)
 
 
 def _event(node: str, **details: Any) -> list[dict[str, Any]]:
@@ -219,8 +222,52 @@ def suggest_calendar(state: MailAgentState) -> dict[str, Any]:
 
 
 def make_draft_reply(model: MockModel):
+    """构建草稿节点。
+
+    当图以 `stream_mode="custom"` 运行时，模型支持流式的话会通过
+    `get_stream_writer()` 逐块推送文本，前端即可增量渲染；普通 `invoke`
+    路径没有 writer，自动退回一次性生成，行为与之前完全一致。
+    """
+
     def draft_reply(state: MailAgentState) -> dict[str, Any]:
-        result = model.draft(state["email"], state.get("retrieved_memories", []))
+        writer = _stream_writer_or_none()
+        email = state["email"]
+        memories = state.get("retrieved_memories", [])
+
+        if writer is not None and hasattr(model, "draft_stream"):
+            try:
+                pieces: list[str] = []
+                metadata: dict[str, Any] = {}
+                for piece in model.draft_stream(
+                    email, memories, metadata_sink=metadata
+                ):
+                    pieces.append(piece)
+                    writer({"kind": "draft_delta", "value": piece})
+                body = "".join(pieces).strip()
+                if not body:
+                    raise ValueError("流式草稿为空")
+                # 元数据由模型自己回传，保证与一次性生成完全同源
+                provider = getattr(model, "provider_name", "mock")
+                applied = list(metadata.get("applied_memory_ids") or [])
+                usage = metadata.get("usage")
+                writer({"kind": "draft_done", "value": body})
+                return {
+                    "draft": body,
+                    "draft_metadata": {
+                        "provider": provider,
+                        "warning": None,
+                        "applied_memory_ids": applied,
+                        "usage": usage,
+                        "streamed": True,
+                    },
+                    "trace_events": _event("draft_reply", provider=provider, streamed=True),
+                }
+            except Exception as exc:  # 流式中断无法回收已推送内容，退化为一次性生成
+                logger.warning("stream draft failed, fallback to non-stream: %s", type(exc).__name__)
+                if writer is not None:
+                    writer({"kind": "draft_reset"})
+
+        result = model.draft(email, memories)
         usage = result.usage.model_dump() if result.usage is not None else None
         return {
             "draft": result.body,
@@ -228,8 +275,8 @@ def make_draft_reply(model: MockModel):
                 "provider": result.provider,
                 "warning": result.warning,
                 "applied_memory_ids": result.applied_memory_ids,
-                # None 表示本次未调用模型（本地模板回退），不是"消耗 0 Token"
                 "usage": usage,
+                "streamed": False,
             },
             "trace_events": _event(
                 "draft_reply",
@@ -242,6 +289,18 @@ def make_draft_reply(model: MockModel):
         }
 
     return draft_reply
+
+
+def _stream_writer_or_none() -> Callable[[dict[str, Any]], None] | None:
+    """取当前节点可用的流式写入器；非流式执行时返回 None。"""
+
+    try:
+        from langgraph.config import get_stream_writer
+
+        return get_stream_writer()
+    except Exception:
+        return None
+
 
 
 def review_action(state: MailAgentState) -> dict[str, Any]:

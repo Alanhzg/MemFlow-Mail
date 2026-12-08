@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from threading import Lock
@@ -499,6 +499,121 @@ class MailWorkflowService:
                     source_thread_id=resolved_thread_id,
                 )
             return result, False
+
+    def start_stream(
+        self,
+        email_id: str,
+        *,
+        thread_id: str | None = None,
+        reprocess: bool = False,
+    ) -> Iterator[dict[str, Any]]:
+        """流式启动一次运行，逐条产出 SSE 事件。
+
+        事件类型：
+        - `node`      某个节点执行完成
+        - `draft_delta` 草稿文本增量（前端增量渲染）
+        - `draft_done`  草稿生成完毕
+        - `draft_reset` 流式中途失败，已推送内容作废
+        - `interrupt` 流程停在审批点
+        - `done`      运行已持久化
+        - `error`     失败（附可展示信息）
+
+        与 :meth:`start_with_result` 的复用/冲突规则完全一致，避免两条
+        路径行为分叉。
+        """
+
+        active_account = self.repository.get_mail_account()
+        if active_account is not None and email_id.startswith(
+            f"{active_account['provider']}:"
+        ):
+            email = self.repository.get_mail_message(email_id)
+        else:
+            email = self.provider.get_message(email_id)
+        account_id = email.get("account_id", self.provider.account_id)
+
+        with self._start_lock:
+            if thread_id is not None:
+                try:
+                    existing = self.repository.get_run(thread_id)
+                except KeyError:
+                    existing = None
+                if existing is not None:
+                    existing_account = existing["state"].get("account_id")
+                    if existing["email_id"] != email_id or existing_account != account_id:
+                        raise RunConflictError(f"运行标识 {thread_id} 已用于另一封邮件")
+                    if reprocess:
+                        raise RunConflictError("重新处理必须使用新的运行标识")
+                    yield {"type": "done", "reused": True, "thread_id": thread_id}
+                    return
+
+            pending = self.repository.find_latest_run(
+                account_id=account_id, email_id=email_id, statuses={"pending_approval"}
+            )
+            if pending is not None:
+                if reprocess:
+                    raise RunConflictError("这封邮件已有待审批任务，请先处理该任务后再重新处理")
+                yield {"type": "done", "reused": True, "thread_id": pending["thread_id"]}
+                return
+
+            if not reprocess:
+                previous = self.repository.find_latest_run(
+                    account_id=account_id, email_id=email_id
+                )
+                if previous is not None:
+                    yield {"type": "done", "reused": True, "thread_id": previous["thread_id"]}
+                    return
+
+            resolved_thread_id = thread_id or f"thread-{uuid4().hex}"
+            config = {"configurable": {"thread_id": resolved_thread_id}}
+            yield {"type": "started", "thread_id": resolved_thread_id}
+
+            final_state: dict[str, Any] = {}
+            for mode, chunk in self.graph.stream(
+                initial_state(email, thread_id=resolved_thread_id),
+                config,
+                stream_mode=["custom", "updates"],
+            ):
+                if mode == "custom" and isinstance(chunk, dict):
+                    yield {"type": chunk.get("kind", "event"), **chunk}
+                elif mode == "updates" and isinstance(chunk, dict):
+                    for node_name, node_update in chunk.items():
+                        if node_name == "__interrupt__":
+                            continue
+                        yield {"type": "node", "node": node_name}
+                        if isinstance(node_update, dict):
+                            for key, value in node_update.items():
+                                if key != "trace_events":
+                                    final_state[key] = value
+
+            # 从检查点取权威状态（含 interrupt 信息），保证与同步路径一致
+            snapshot = self.graph.get_state(config)
+            state = dict(snapshot.values)
+            interrupts = snapshot.tasks[0].interrupts if snapshot.tasks else []
+            status = "pending_approval" if interrupts else "completed"
+            final_state.update(state)
+
+            self.repository.save_run(final_state, status)
+            if interrupts:
+                self.repository.save_pending_approval(
+                    resolved_thread_id, interrupts[0].value
+                )
+                yield {"type": "interrupt", "thread_id": resolved_thread_id}
+            suggestion = state.get("calendar_suggestion") or {}
+            if suggestion.get("event"):
+                self.repository.save_calendar_approval(
+                    action=suggestion["action"],
+                    event=suggestion["event"],
+                    source_thread_id=resolved_thread_id,
+                )
+            yield {
+                "type": "done",
+                "reused": False,
+                "thread_id": resolved_thread_id,
+                "status": status,
+                "classification": state.get("classification"),
+            }
+
+
 
     def resume(
         self,

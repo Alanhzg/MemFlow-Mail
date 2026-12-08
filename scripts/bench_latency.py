@@ -85,6 +85,69 @@ def _build_model(kind: str, settings: Settings) -> Any:
     )
 
 
+def measure_stream_ttft(
+    *, model_kind: str, samples: int, db_path: Path
+) -> dict[str, Any]:
+    """测量流式首字延迟（TTFT）与完整耗时，用于与非流式对比。
+
+    TTFT 是用户"看到第一个字"的时刻，比总耗时更贴近真实体感。
+    """
+
+    settings = Settings()
+    target = db_path / f"bench-stream-{model_kind}.sqlite3"
+    for suffix in ("", "-wal", "-shm"):
+        candidate = Path(str(target) + suffix)
+        if candidate.exists():
+            try:
+                candidate.unlink()
+            except PermissionError:
+                pass
+    source_db = Path(settings.db_path)
+    for suffix in ("", "-wal", "-shm"):
+        origin = Path(str(source_db) + suffix)
+        if origin.exists():
+            shutil.copyfile(origin, Path(str(target) + suffix))
+    source_key = Path(settings.credential_key_path)
+    if source_key.exists():
+        shutil.copyfile(source_key, db_path / "credential.key")
+
+    service = MailWorkflowService(
+        target,
+        credential_key_path=db_path / "credential.key",
+        model=_build_model(model_kind, settings),
+    )
+    messages = service.list_messages(limit=samples)["items"]
+
+    ttft: list[float] = []
+    complete: list[float] = []
+    for index, message in enumerate(messages[:samples]):
+        started = perf_counter()
+        first = None
+        for event in service.start_stream(
+            message["message_id"],
+            thread_id=f"bench-stream-{model_kind}-{index:04d}",
+            reprocess=True,
+        ):
+            if event.get("type") == "draft_delta" and first is None:
+                first = (perf_counter() - started) * 1000
+            if event.get("type") == "done":
+                break
+        if first is not None:
+            ttft.append(first)
+            complete.append((perf_counter() - started) * 1000)
+
+    service.close()
+    for suffix in ("", "-wal", "-shm"):
+        candidate = Path(str(target) + suffix)
+        if candidate.exists():
+            try:
+                candidate.unlink()
+            except PermissionError:
+                pass
+
+    return {"ttft_ms": _summary(ttft), "complete_ms": _summary(complete), "samples": len(ttft)}
+
+
 def run_benchmark(*, model_kind: str, emails: int, db_path: Path, keep: bool) -> dict[str, Any]:
     settings = Settings()
     work_dir = db_path
@@ -296,6 +359,9 @@ def main() -> None:
     parser.add_argument("--emails", type=int, default=100)
     parser.add_argument("--keep-db", action="store_true", help="保留基准数据库以便排查")
     parser.add_argument("--out-dir", default=None)
+    parser.add_argument(
+        "--stream", action="store_true", help="额外测量流式首字延迟（TTFT）"
+    )
     args = parser.parse_args()
 
     if args.out_dir:
@@ -310,6 +376,17 @@ def main() -> None:
         db_path=work,
         keep=args.keep_db,
     )
+
+    if args.stream:
+        stream_report = measure_stream_ttft(
+            model_kind=args.model, samples=min(args.emails, 30), db_path=work
+        )
+        report["stream"] = stream_report
+        print(
+            f"流式 TTFT p50={stream_report['ttft_ms'].get('p50')}  "
+            f"p95={stream_report['ttft_ms'].get('p95')}  "
+            f"完整 p50={stream_report['complete_ms'].get('p50')}"
+        )
 
     stamp = datetime.now().strftime("%Y%m%d")
     base = BENCH_DIR / f"latency_{args.model}_{stamp}"

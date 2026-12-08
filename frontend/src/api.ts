@@ -10,6 +10,7 @@ import type {
   MemoryPage,
   MemoryRecord,
   MessagePage,
+  StreamEvent,
   SyncResult,
 } from "./types";
 
@@ -116,6 +117,45 @@ export const api = {
       body: JSON.stringify({ decision, event: calendarEventInput(event), feedback }),
     }),
   run: (threadId: string) => request<AgentRun>(`/api/runs/${threadId}`),
+  /**
+   * 流式启动一次运行：逐条接收 SSE 事件，草稿可增量渲染。
+   *
+   * 事件类型见后端 `start_stream`：started / node / draft_delta /
+   * draft_done / draft_reset / interrupt / done / error。
+   */
+  startRunStream: async (
+    emailId: string,
+    reprocess: boolean,
+    onEvent: (event: StreamEvent) => void,
+  ) => {
+    const response = await fetch("/api/runs/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email_id: emailId, reprocess }),
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`流式请求失败：${response.status}`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split("\n\n");
+      buffer = frames.pop() ?? "";
+      for (const frame of frames) {
+        const line = frame.split("\n").find((item) => item.startsWith("data: "));
+        if (!line) continue;
+        try {
+          onEvent(JSON.parse(line.slice(6)) as StreamEvent);
+        } catch {
+          // 半包或非法帧，忽略即可，下一帧会补齐
+        }
+      }
+    }
+  },
   startRun: (emailId: string, reprocess = false) =>
     request<AgentRun>("/api/runs", {
       method: "POST",

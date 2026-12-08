@@ -32,6 +32,7 @@
             "str"
           ],
           "provider": "str",
+          "streamed": "bool",
           "usage": "null",
           "warning": "null"
         },
@@ -113,12 +114,8 @@
         "trace_events": [
           {
             "action_status": "str",
-            "applied_memory_ids": [
-              "str"
-            ],
             "candidate_memory_created": "bool",
             "classification": "str",
-            "completion_tokens": "null",
             "decision": "str",
             "detected": "bool",
             "due_count": "int",
@@ -131,7 +128,6 @@
             ],
             "node": "str",
             "priority": "str",
-            "prompt_tokens": "null",
             "provider": "str",
             "reason": "str",
             "reason_codes": [
@@ -141,11 +137,11 @@
             "send_mode": "str",
             "status": "str",
             "step_count": "int",
+            "streamed": "bool",
             "task_count": "int",
             "tool_ids": [
               "str"
-            ],
-            "warning": "null"
+            ]
           }
         ],
         "user_id": "str"
@@ -651,6 +647,7 @@
             "str"
           ],
           "provider": "str",
+          "streamed": "bool",
           "usage": "null",
           "warning": "null"
         },
@@ -724,11 +721,7 @@
         "thread_id": "str",
         "trace_events": [
           {
-            "applied_memory_ids": [
-              "str"
-            ],
             "classification": "str",
-            "completion_tokens": "null",
             "detected": "bool",
             "due_count": "int",
             "elapsed_ms": "float",
@@ -739,7 +732,6 @@
             ],
             "node": "str",
             "priority": "str",
-            "prompt_tokens": "null",
             "provider": "str",
             "reason": "str",
             "reason_codes": [
@@ -748,11 +740,11 @@
             "rule_codes": "list<empty>",
             "status": "str",
             "step_count": "int",
+            "streamed": "bool",
             "task_count": "int",
             "tool_ids": [
               "str"
-            ],
-            "warning": "null"
+            ]
           }
         ],
         "user_id": "str"
@@ -1071,6 +1063,7 @@
             "str"
           ],
           "provider": "str",
+          "streamed": "bool",
           "usage": "null",
           "warning": "null"
         },
@@ -1144,11 +1137,7 @@
         "thread_id": "str",
         "trace_events": [
           {
-            "applied_memory_ids": [
-              "str"
-            ],
             "classification": "str",
-            "completion_tokens": "null",
             "detected": "bool",
             "due_count": "int",
             "elapsed_ms": "float",
@@ -1159,7 +1148,6 @@
             ],
             "node": "str",
             "priority": "str",
-            "prompt_tokens": "null",
             "provider": "str",
             "reason": "str",
             "reason_codes": [
@@ -1168,11 +1156,11 @@
             "rule_codes": "list<empty>",
             "status": "str",
             "step_count": "int",
+            "streamed": "bool",
             "task_count": "int",
             "tool_ids": [
               "str"
-            ],
-            "warning": "null"
+            ]
           }
         ],
         "user_id": "str"

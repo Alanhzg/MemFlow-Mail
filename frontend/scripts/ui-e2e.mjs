@@ -245,7 +245,16 @@ try {
   await page.waitFor("document.querySelectorAll('.mail-row').length === 4");
   await page.evaluate("document.querySelector('[data-message-id=\"mock-001\"]').click(); true");
   await page.evaluate("document.querySelector('[data-testid=\"start-run\"]').click(); true");
+
+  // 流式处理：先出现进度面板，随后进入审批中心
+  await page.waitFor("!!document.querySelector('[data-testid=\"stream-panel\"]')", 10_000);
+  await page.screenshot(join(resultsDir, "stream.png"));
   await page.waitFor("document.querySelector('h1')?.textContent === '审批中心'", 20_000);
+  assert.equal(
+    await page.evaluate("!!document.querySelector('[data-testid=\"stream-panel\"]')"),
+    false,
+    "处理完成后流式面板应消失",
+  );
   await page.waitFor("document.querySelectorAll('.approval-workspace').length === 1");
 
   // 审批列表改为按页加载后，侧边栏徽标由 /api/summary 提供。
@@ -282,7 +291,7 @@ try {
   assert.deepEqual(page.failedRequests, []);
   assert.deepEqual(page.badResponses, []);
   page.close();
-  console.log("UI E2E: inbox search, run start, approval edit/send, trace, free-slot fill, and cross-page badge passed.");
+  console.log("UI E2E: inbox search, streamed run, approval edit/send, trace, free-slot fill, and cross-page badge passed.");
 } catch (error) {
   for (const child of processes) {
     const tail = child.output?.join("").trim().split(/\r?\n/).slice(-8).join("\n");

@@ -3174,6 +3174,46 @@
         ]
       }
     },
+    "/api/runs/stream": {
+      "post": {
+        "description": "以 SSE 流式返回一次运行过程。\n\n与 `POST /api/runs` 语义一致，额外在每个节点完成时推送进度，\n并在草稿生成阶段推送文本增量，前端可增量渲染。\n\n事件序列：`started` → 若干 `node` / `draft_delta` → `draft_done`\n→ 可能 `interrupt` → `done`；异常时推送 `error` 并结束。",
+        "operationId": "start_run_stream_api_runs_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Run Stream",
+        "tags": [
+          "workflow"
+        ]
+      }
+    },
     "/api/runs/{thread_id}": {
       "get": {
         "operationId": "get_run_api_runs__thread_id__get",

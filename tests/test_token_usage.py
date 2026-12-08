@@ -135,3 +135,86 @@ def test_token_usage_rejects_unknown_fields():
 
     with pytest.raises(ValidationError):
         TokenUsage(unknown_field=1)
+
+
+def test_stream_metadata_sink_receives_usage_and_memories():
+    """流式路径的元数据由模型回传，与一次性生成同源。"""
+
+    from app.mock_model import MockModel
+
+    sink: dict[str, object] = {}
+    memories = [
+        {"memory_id": "m1", "content": "回复老师时保持简短正式", "evidence_group": "relevant",
+         "memory_type": "semantic"},
+    ]
+
+    pieces = list(
+        MockModel().draft_stream(
+            {"subject": "进度", "body": "请回复进度"}, memories, metadata_sink=sink
+        )
+    )
+
+    assert pieces, "应产出至少一块增量"
+    assert "applied_memory_ids" in sink
+    assert "usage" in sink
+    # Mock 不消耗 Token
+    assert sink["usage"] is None
+
+
+def test_deepseek_stream_parses_usage_from_final_chunk():
+    """流式响应最后一帧带 usage 时必须解析出来，否则成本统计会缺口。"""
+
+    import json as jsonlib
+
+    from app.deepseek_model import DeepSeekModel
+
+    frames = [
+        'data: ' + jsonlib.dumps({"choices": [{"delta": {"content": "您好"}}]}),
+        'data: ' + jsonlib.dumps({"choices": [{"delta": {"content": "，已收到。"}}]}),
+        'data: ' + jsonlib.dumps(
+            {"choices": [], "usage": {"prompt_tokens": 700, "completion_tokens": 20,
+                                      "total_tokens": 720}}
+        ),
+        "data: [DONE]",
+    ]
+
+    class _StreamResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def raise_for_status(self):
+            return None
+
+        def iter_lines(self):
+            return iter(frames)
+
+    def fake_stream(*args, **kwargs):
+        return _StreamResponse()
+
+    model = DeepSeekModel(api_key="k")
+    model._stream = fake_stream  # 类型忽略：测试替身
+
+    import app.deepseek_model as mod
+
+    original = mod.httpx.stream
+    mod.httpx.stream = fake_stream
+    try:
+        sink: dict[str, object] = {}
+        text = "".join(
+            model.draft_stream(
+                {"subject": "s", "body": "b"}, [], metadata_sink=sink
+            )
+        )
+    finally:
+        mod.httpx.stream = original
+
+    assert text == "您好，已收到。"
+    assert sink["usage"] == {
+        "prompt_tokens": 700,
+        "completion_tokens": 20,
+        "total_tokens": 720,
+        "cached_tokens": None,
+    }

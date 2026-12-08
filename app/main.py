@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import json
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api_models import (
@@ -249,6 +251,57 @@ def create_app(
         if reused:
             response.status_code = 200
         return {**service.repository.get_run(result["thread_id"]), "reused": reused}
+
+    @application.post("/api/runs/stream", tags=["workflow"])
+    def start_run_stream(payload: StartRunRequest, request: Request) -> StreamingResponse:
+        """以 SSE 流式返回一次运行过程。
+
+        与 `POST /api/runs` 语义一致，额外在每个节点完成时推送进度，
+        并在草稿生成阶段推送文本增量，前端可增量渲染。
+
+        事件序列：`started` → 若干 `node` / `draft_delta` → `draft_done`
+        → 可能 `interrupt` → `done`；异常时推送 `error` 并结束。
+        """
+
+        service = _service(request)
+
+        def event_stream() -> Iterator[str]:
+            def emit(obj: dict[str, Any]) -> str:
+                return "data: " + json.dumps(obj, ensure_ascii=False) + chr(10) + chr(10)
+
+
+            try:
+                for event in service.start_stream(
+                    payload.email_id,
+                    thread_id=payload.thread_id,
+                    reprocess=payload.reprocess,
+                ):
+                    yield emit(event)
+            except KeyError as exc:
+                yield emit({"type": "error", "status": 404, "detail": str(exc)})
+            except RunConflictError as exc:
+                yield emit({"type": "error", "status": 409, "detail": str(exc)})
+            except ValueError as exc:
+                yield emit({"type": "error", "status": 422, "detail": str(exc)})
+            except ModelProviderError as exc:
+                yield emit(
+                    {"type": "error", "status": 502, "detail": redact_sensitive(str(exc))}
+                )
+            except Exception as exc:  # 流已开始，只能通过事件报错
+                yield emit(
+                    {
+                        "type": "error",
+                        "status": 500,
+                        "detail": redact_sensitive(f"{type(exc).__name__}: {exc}"),
+                    }
+                )
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
 
     @application.get(
         "/api/runs",
