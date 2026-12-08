@@ -32,12 +32,7 @@
             "str"
           ],
           "provider": "str",
-          "usage": {
-            "cached_tokens": "int",
-            "completion_tokens": "int",
-            "prompt_tokens": "int",
-            "total_tokens": "int"
-          },
+          "usage": "null",
           "warning": "null"
         },
         "email": {
@@ -123,7 +118,7 @@
             ],
             "candidate_memory_created": "bool",
             "classification": "str",
-            "completion_tokens": "int",
+            "completion_tokens": "null",
             "decision": "str",
             "detected": "bool",
             "due_count": "int",
@@ -135,7 +130,7 @@
             ],
             "node": "str",
             "priority": "str",
-            "prompt_tokens": "int",
+            "prompt_tokens": "null",
             "provider": "str",
             "reason": "str",
             "reason_codes": [
@@ -655,12 +650,7 @@
             "str"
           ],
           "provider": "str",
-          "usage": {
-            "cached_tokens": "int",
-            "completion_tokens": "int",
-            "prompt_tokens": "int",
-            "total_tokens": "int"
-          },
+          "usage": "null",
           "warning": "null"
         },
         "email": {
@@ -737,7 +727,7 @@
               "str"
             ],
             "classification": "str",
-            "completion_tokens": "int",
+            "completion_tokens": "null",
             "detected": "bool",
             "due_count": "int",
             "elevated": "bool",
@@ -747,7 +737,7 @@
             ],
             "node": "str",
             "priority": "str",
-            "prompt_tokens": "int",
+            "prompt_tokens": "null",
             "provider": "str",
             "reason": "str",
             "reason_codes": [
@@ -1076,12 +1066,7 @@
             "str"
           ],
           "provider": "str",
-          "usage": {
-            "cached_tokens": "int",
-            "completion_tokens": "int",
-            "prompt_tokens": "int",
-            "total_tokens": "int"
-          },
+          "usage": "null",
           "warning": "null"
         },
         "email": {
@@ -1158,7 +1143,7 @@
               "str"
             ],
             "classification": "str",
-            "completion_tokens": "int",
+            "completion_tokens": "null",
             "detected": "bool",
             "due_count": "int",
             "elevated": "bool",
@@ -1168,7 +1153,7 @@
             ],
             "node": "str",
             "priority": "str",
-            "prompt_tokens": "int",
+            "prompt_tokens": "null",
             "provider": "str",
             "reason": "str",
             "reason_codes": [

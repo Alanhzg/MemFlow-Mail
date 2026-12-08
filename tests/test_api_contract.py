@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.mock_model import MockModel
 from tests.conftest import write_contract_snapshot
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "api_contract.json"
@@ -67,7 +68,9 @@ def _collect(db_path: Path) -> dict[str, Any]:
     """跑完一整轮真实业务流程，记录每个接口的返回形状。"""
 
     seen: dict[str, Any] = {}
-    with TestClient(create_app(db_path)) as client:
+    # 显式注入 Mock 模型：契约快照描述的是"响应结构"。若跟随本地 .env
+    # 使用真实 DeepSeek，快照会带上具体 usage 值，在无 .env 的 CI 上必然失败。
+    with TestClient(create_app(db_path, model=MockModel())) as client:
         _record(seen, "health", client.get("/api/health"))
         _record(seen, "summary", client.get("/api/summary"))
         _record(seen, "mail_account_unbound", client.get("/api/mail/account"))

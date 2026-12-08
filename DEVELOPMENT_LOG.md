@@ -839,3 +839,5 @@
 - 变异验证：将「缺失返回 None」改为「缺失填 0」后，`test_missing_usage_is_none_not_zero` 两条参数化用例立即失败，确认测试有效。
 - 契约快照差异经逐字段核对，确认仅新增 usage 相关字段，无其他结构变化。
 - `scripts/verify.ps1`：ruff 通过，**214 项 pytest 全绿**，typecheck 与生产构建通过。
+- 修复一项快照脆弱性：契约测试此前跟随本地 `.env` 选择模型，本地为 deepseek 时会记录具体 `usage` 值，而 CI 无 `.env` 走 Mock 模型导致快照不匹配。现固定注入 `MockModel`，使快照只描述响应结构、与本地配置无关；已在「有 .env」与「无 .env」两种环境下验证一致。
+
