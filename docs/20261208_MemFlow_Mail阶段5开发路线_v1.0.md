@@ -1,0 +1,334 @@
+# **MemFlow Mail——阶段5开发路线：可观测性、MCP 与量化评测**
+
+> 文档版本：v1.0
+> 编制日期：2026-12-08
+> 输入：`docs/20261208_MemFlow_Mail阶段5目标缺口需求文档_v1.0.md`
+> 上游：`docs/20260920_MemFlow_Mail实施落地与开发路线_v1.0.md`（阶段0–4，已完成）
+> 用途：把阶段5的四类缺口拆成可独立验收的工作单元
+
+---
+
+## **1. 路线设计原则**
+
+### **1.1 先测量，后优化**
+
+顺序被刻意设计为：**S1 建立基线 → S2–S4 增加能力 → S5 复测对比**。
+
+原因：现在没有任何延迟与 Token 数据。如果先优化再测，就无法证明优化有效；如果先写"降低 40%"再找证据，就是倒推。**必须先有 before，才能谈 after。**
+
+### **1.2 每个阶段结束时系统必须可运行**
+
+不允许出现"阶段进行中，主链路暂时不可用"的状态。所有新能力通过开关控制，默认关闭时与阶段4 完全一致。
+
+### **1.3 回归红线**
+
+每次提交必须满足：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+# ruff + 202 项 pytest + typecheck + build 全绿
+```
+
+新增能力若导致既有 202 项测试中任一项失败，**优先修复而非修改测试**。修改测试需在提交信息中说明理由。
+
+---
+
+## **2. 阶段总览**
+
+| 阶段 | 主题 | 核心产出 | 预估 | 依赖 |
+|---|---|---|---:|---|
+| **S1** | 延迟与 Token 基线 | `bench_latency.py`、p50/p95、Token/封 | 1 天 | 无 |
+| **S2** | 评测集扩容 | 50 分类 + 25 检索 + 留出集、混淆矩阵 | 2 天 | S1（复用采样） |
+| **S3** | OpenTelemetry | 12 节点 span、`trace_id` 对齐 | 2 天 | S1（复用计时） |
+| **S4** | MCP 接入 | 日历 + 知识库、外部写回执、引用溯源 | 4 天 | S2（效果对照需要评测集） |
+| **S5** | 效果复测与收尾 | 前后对照、README、简历数字 | 1 天 | S1–S4 |
+
+**合计约 10 个工作日。** S3 与 S4 无相互依赖，可并行；S2 与 S4 的评测部分强耦合，必须串行。
+
+---
+
+## **3. S1：延迟与 Token 基线（必须最先做）**
+
+### **3.1 目标**
+
+在**不改变任何业务逻辑**的前提下，拿到当前系统的真实性能基线。
+
+### **3.2 任务**
+
+| # | 任务 | 交付物 |
+|---|---|---|
+| S1-1 | 图节点计时：在 `graph.invoke` 外层与每个节点包裹计时，写入 `trace_events[].elapsed_ms` | `app/timing.py` |
+| S1-2 | DeepSeek 采集 `usage`：解析 `prompt_tokens` / `completion_tokens`，写入 `DraftResult` 与 `draft_metadata.usage` | `app/deepseek_model.py`、`app/schemas.py` |
+| S1-3 | 计价配置：`MEMFLOW_DEEPSEEK_PRICE_INPUT_PER_1M` / `..._OUTPUT_...`，默认 0 | `app/settings.py` |
+| S1-4 | 压测脚本：真实库副本 + 100 封 + 重复 3 次，输出 p50/p90/p95/p99 与节点分位 | `scripts/bench_latency.py` |
+| S1-5 | 基准归档：结果写入 `docs/benchmarks/`，README 引用 | 报告文件 |
+
+### **3.3 关键实现约定**
+
+**计时不得侵入业务逻辑。** 采用装饰器包裹节点函数，不改 `nodes.py` 内部实现：
+
+```python
+# app/timing.py
+def timed_node(fn):
+    @wraps(fn)
+    def wrapper(state, *args, **kwargs):
+        started = perf_counter()
+        try:
+            result = fn(state, *args, **kwargs)
+        finally:
+            elapsed = (perf_counter() - started) * 1000
+        # 追加到结果里的 trace_events（不覆盖节点已有事件）
+        return attach_elapsed(result, fn.__name__, elapsed)
+    return wrapper
+```
+
+**Mock 与 DeepSeek 必须分开统计。** Mock 无网络与 Token 消耗，其延迟只反映本机计算；两者混淆会让数字毫无意义。
+
+### **3.4 验收**
+
+1. `bench_latency.py --model mock --emails 100` 5 分钟内完成，输出 `machine_ms` 的 p50/p95/p99。
+2. `deepseek_model.py` 在真实调用后，`draft_metadata.usage.prompt_tokens` 非空。
+3. Mock 场景下 `usage` 为 `None`（不是 0）。
+4. 既有 202 项测试全绿——**计时不得改变任何返回值语义**。
+5. 新增测试 ≥ 4 项：`usage` 解析、`usage` 缺失、计价换算、回退率统计。
+
+### **3.5 这一阶段结束后你能写进简历的数字**
+
+- 机器处理 p95（Mock / DeepSeek 分列）
+- 平均 Token/封
+- 回退率
+
+---
+
+## **4. S2：评测集扩容**
+
+### **4.1 目标**
+
+把 `9/9` 与 `4/4` 从"smoke test"升级为"可复现基准"，并冻结一份**不参与调参**的留出集。
+
+### **4.2 任务**
+
+| # | 任务 | 交付物 |
+|---|---|---|
+| S2-1 | 分类标注集扩至 50 条，覆盖 4 分类 × 高风险/正常 | `tests/fixtures/eval/classification.jsonl` |
+| S2-2 | 检索标注集扩至 25 条（含 5 条反例：应当无召回） | `tests/fixtures/eval/retrieval.jsonl` |
+| S2-3 | 留出集划分：从 286 封中取 70 封，固定种子，冻结清单 | `docs/benchmarks/holdout_manifest.json` |
+| S2-4 | 评估器升级：macro-F1、混淆矩阵、Cohen's kappa、precision@3 | `scripts/evaluate_quality.py` |
+| S2-5 | 报告输出：JSON + Markdown 双格式 | `docs/benchmarks/eval_<date>.md` |
+
+### **4.3 标注纪律**
+
+- 分类判据写死在 `docs/benchmarks/labeling_guide.md`，标注时只能查该文件；
+- 先标注、后看系统输出，**禁止先跑系统再"确认"标注**；
+- 分歧条目单独列出，不强行统一，作为 kappa 的分母。
+
+### **4.4 验收**
+
+1. 三个数据集规模达标，且 `holdout_manifest.json` 含种子与文件哈希。
+2. `evaluate_quality.py` 输出混淆矩阵与 kappa。
+3. 留出集文件被标记为 `frozen: true`，脚本检测到调参后复用即告警。
+4. 全量评测 < 3 分钟（Mock）。
+
+### **4.5 这一阶段的诚实表述**
+
+> 扩容后仍可能得到"不如 9/9 好看"的结果。这是**正常且必要**的——小样本 100% 说明样本太简单，不是系统太强。真实数字即使更低，也更有说服力。
+
+---
+
+## **5. S3：OpenTelemetry 链路追踪**
+
+### **5.1 目标**
+
+让"慢在哪、错在哪"可以从追踪数据直接读出，并让 `trace_events` 与 span 通过 `trace_id` 对齐。
+
+### **5.2 任务**
+
+| # | 任务 | 交付物 |
+|---|---|---|
+| S3-1 | 依赖与开关：`opentelemetry-*` + `MEMFLOW_OTEL_ENABLED`（默认 false） | `pyproject.toml`、`app/settings.py` |
+| S3-2 | Tracer 初始化：OTLP gRPC 导出 + 采样率配置 | `app/telemetry.py` |
+| S3-3 | 节点 span：`mail.node.<name>`，父 span 为 `mail.run` | `app/telemetry.py` + `graph.py` 包裹 |
+| S3-4 | 模型 span：`model.draft`，携带 Token 属性（复用 S1 的 usage） | `app/telemetry.py` |
+| S3-5 | 审批分段：`review_action` 前后各一段，`approval.wait_ms` 记属性 | `app/service.py` |
+| S3-6 | `trace_id` 回填：`trace_events` 每条事件写入当前 trace_id | `app/nodes.py` |
+| S3-7 | 本地追踪后端：`docker-compose.yml` 起 Jaeger，一键查看 | `docker-compose.yml` |
+| S3-8 | 测试：`InMemorySpanExporter` 断言 span 数量与层级 | `tests/test_telemetry.py` |
+
+### **5.3 关键实现约定**
+
+**关闭时必须零开销。** 未启用时不注册任何 instrumentation，使用 OpenTelemetry 的 no-op tracer：
+
+```python
+# 未启用时 tracer 为 NoOpTracer，span 创建为空操作，无网络、无序列化
+```
+
+**属性脱敏强制。** span 属性写入前必须过一遍 `redact_sensitive`；新增测试断言 span 中不含邮箱地址。
+
+**不替代 `trace_events`。** 两者共存：`trace_events` 仍是审批页与执行轨迹页的数据源。
+
+### **5.4 验收**
+
+1. `MEMFLOW_OTEL_ENABLED=false`：202 项既有测试全绿，且**无任何新增网络请求**（用 `httpx` mock 断言）。
+2. 按路径断言 span 数：DRAFT 到审批点 10 个、ESCALATE 8 个、IGNORE/NOTIFY 各 6 个（数值来自实测 trace_events），resume 后 DRAFT 补足至 12 个。
+3. 一次 ESCALATE 流程**不产生** `model.draft` span（不生成草稿）。
+4. 拒绝审批时**不产生**外部写 span。
+5. 开启 / 关闭两种状态下 p95 差异实测 < 5%。
+6. 新增测试 ≥ 6 项。
+
+### **5.5 这一阶段结束后你能写进简历的内容**
+
+- 全链路追踪：DRAFT 路径 12 节点 span，覆盖模型调用与工具调用（按路由分别为 10/8/6 个）
+- 人工等待与机器耗时分离统计
+- 可定位具体节点的 p95 瓶颈
+
+> **注意**：节点数随路由变化（DRAFT 12 / ESCALATE 10 / IGNORE 6），对外表述时应说明"12 节点工作流"指的是图定义，而非单次执行都跑满 12 个。
+
+> **诚实提示**：如果基线（S1）已经说明瓶颈在某节点，S3 的价值在于**验证**而非"发现"。不要写成"通过 trace 发现了瓶颈"——除非你真的从追踪里看出了基线数据看不出的东西。
+
+---
+
+## **6. S4：MCP 接入**
+
+### **6.1 目标**
+
+用 MCP 提供日历与知识库能力，验证 Agent 在审批门禁下安全调用外部系统，并让草稿可溯源。
+
+### **6.2 任务拆分**
+
+| # | 任务 | 交付物 | 依赖 |
+|---|---|---|---|
+| S4-1 | MCP 客户端：stdio/SSE、工具枚举、超时控制 | `app/mcp/client.py` | — |
+| S4-2 | 工具清单校验：代码白名单 ≠ 服务清单 → 拒绝启动 | `app/mcp/registry.py` | S4-1 |
+| S4-3 | 回执表迁移：`send_receipts` → `external_write_receipts` | 迁移脚本 + `repository.py` | — |
+| S4-4 | `McpCalendarProvider`：实现既有 Protocol | `app/providers/mcp_calendar.py` | S4-1 |
+| S4-5 | 知识库工具：`notion.search` / `notion.fetch_page` | `app/mcp/notion.py` | S4-1 |
+| S4-6 | 工具注册表扩展：`external_read` / `external_write` | `app/tool_registry.py` | S4-4, S4-5 |
+| S4-7 | 引用溯源：`draft_metadata.sources` + 审批页展示 | `nodes.py`、`ApprovalList.tsx` | S4-5 |
+| S4-8 | 失败路径：超时、schema 错误、服务不可用 | 各层错误处理 | S4-1 |
+| S4-9 | 测试：读写路径、超时、幂等、审批强制 | `tests/test_mcp.py` | S4-1~S4-8 |
+
+### **6.3 回执表迁移的风险控制**
+
+这是本阶段唯一涉及**数据迁移**的改动，8 项既有幂等测试是安全网：
+
+```sql
+-- 迁移顺序固定，不可调整
+ALTER TABLE send_receipts RENAME TO external_write_receipts;
+ALTER TABLE external_write_receipts ADD COLUMN kind TEXT NOT NULL DEFAULT 'send_email';
+ALTER TABLE external_write_receipts ADD COLUMN target TEXT;
+```
+
+- 迁移在 `_initialize()` 中幂等执行（检测表是否存在）；
+- 迁移后立即跑 `tests/test_send_idempotency.py`（8 项），全绿才算通过；
+- 旧库升级后 `kind` 默认 `send_email`，语义不变。
+
+### **6.4 审批强制的验证方式（必须做反向验证）**
+
+不仅测试"审批后能调用"，更要测试"**不审批无法调用**"：
+
+```python
+def test_external_write_without_approval_is_rejected():
+    # 构造一个 effect=external_write 且 requires_approval=False 的工具定义
+    with pytest.raises(ValueError):
+        build_action_plan(...)   # 必须在构造期报错，而不是运行期
+```
+
+这条测试的价值高于任何正向用例——它证明门禁不是靠自觉。
+
+### **6.5 验收**
+
+1. `MEMFLOW_MCP_ENABLED=false`：202 项既有测试 + 新增测试全绿，行为与阶段4 一致。
+2. 开启后日历写操作必须经审批；绕过审批的计划**构造期抛异常**。
+3. 工具超时：写操作保持 `in_progress`，不自动重发；回执可人工确认。
+4. 草稿引用 Notion 内容时 `draft_metadata.sources` 非空，审批页可见。
+5. 8 项发信幂等测试迁移后全部通过。
+6. 新增 MCP 测试 ≥ 12 项。
+
+---
+
+## **7. S5：效果复测与收尾**
+
+### **7.1 目标**
+
+用同一套方法测"做完之后"，与 S1/S2 的基线形成对照。
+
+### **7.2 任务**
+
+| # | 任务 | 产出 |
+|---|---|---|
+| S5-1 | 延迟复测：同机器、同参数，对比 S1 基线 | `docs/benchmarks/latency_after_<date>.md` |
+| S5-2 | 效果复测：留出集上「直接生成 vs 检索后生成」 | `docs/benchmarks/grounding_<date>.md` |
+| S5-3 | 失败矩阵：工具超时 / 回执丢失 / 重复审批的验证结果 | 报告章节 |
+| S5-4 | README 更新：能力、指标、复现命令 | `README.md` |
+| S5-5 | 简历描述定稿：只用实测数字 | 本文件 §9 |
+
+### **7.3 对照表模板（S5 交付格式）**
+
+| 指标 | 基线（S1/S2） | 现状（S5） | 变化 | 测量方法 | 样本量 |
+|---|---:|---:|---:|---|---:|
+| machine p95（Mock） | 待测 | 待测 | — | `bench_latency.py` | 100 |
+| machine p95（DeepSeek） | 待测 | 待测 | — | 同上 | 100 |
+| 平均 Token/封 | 待测 | 待测 | — | 同上 | 100 |
+| 分类 macro-F1 | 待测 | 待测 | — | `evaluate_quality.py` | 50 |
+| 高风险召回 | 待测 | 待测 | — | 同上 | 50 |
+| 带依据回复占比 | 待测 | 待测 | — | §7.5 协议 | 30–40 |
+| 回退率 | 待测 | 待测 | — | `bench_latency.py` | 100 |
+
+**「待测」不是占位符，是待填的真实空位。** 全部填满后，这些数字才可以进简历。
+
+---
+
+## **8. 里程碑与检查点**
+
+| 检查点 | 判定标准 | 不通过的处置 |
+|---|---|---|
+| M1（S1 完成） | 拿到 p95 与 Token/封，202 项测试全绿 | 不进入 S2 |
+| M2（S2 完成） | 数据集达标、留出集冻结、kappa 已记录 | 不进入 S4 |
+| M3（S3 完成） | 关闭态零开销、开启态 span 结构正确 | 可先做 S4，S3 挂起 |
+| M4（S4 完成） | 审批强制反向验证通过、8 项幂等测试全绿 | 不进入 S5 |
+| M5（S5 完成） | 对照表全部填满、README 与简历数字一致 | 不对外投递 |
+
+---
+
+## **9. 简历数字产出对照（本路线的最终目的）**
+
+| 简历条目 | 由哪个阶段产出 | 当前状态 |
+|---|---|---|
+| MCP 接入 2 个外部服务 | S4 | 未开始 |
+| 带依据回复占比 A/N → B/N | S4 + S5 | 未开始 |
+| OpenTelemetry 12 节点追踪 | S3 | 未开始 |
+| machine p95 A → B | S1 + S5 | 未开始 |
+| Token/封 C → D | S1 + S5 | 未开始 |
+| 分类 macro-F1（N=50） | S2 | 未开始 |
+| 高风险召回 100%（N=50） | S2 | 未开始 |
+| 202 项测试 / 8 项幂等 | 已完成 | ✅ 可写 |
+| 响应体积 −96.3% / −82.0% | 已完成 | ✅ 可写 |
+| 4 并发 → 1 次发信 | 已完成 | ✅ 可写 |
+
+**结论：现在能投的版本只包含最后三行。** 其余等待 S1–S5 产出，在此之前不得出现在简历里。
+
+---
+
+## **10. 不做的事（防止范围蔓延）**
+
+| 不做 | 理由 |
+|---|---|
+| 多租户 / 登录注册 | 项目定位为单用户原型，引入后所有指标失去可比性 |
+| PostgreSQL / 向量数据库迁移 | 286 封邮件与 60 条记忆不需要；迁移会推倒 S1 基线 |
+| Kubernetes / 消息队列 | 单进程原型无此需求，属于技术堆砌 |
+| 多 Agent 协作 | 当前 12 节点单图已能表达决策路径，多 Agent 会稀释"审批门禁"这一核心卖点 |
+| 前端大改 | 阶段4 前端已满足展示需求，S4 只需加"引用来源"区块 |
+
+---
+
+## **11. 立即可以开始的第一步**
+
+```powershell
+# 1. 确认当前基线可用
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Full
+
+# 2. 开始 S1-1：为节点加计时（不改业务逻辑）
+# 3. 开始 S1-2：在 deepseek_model.py 读取 response.json()["usage"]
+```
+
+S1 的 5 个任务**全部不依赖外部服务**，可离线完成，是风险最低、产出最快的起点。
