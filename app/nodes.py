@@ -221,18 +221,23 @@ def suggest_calendar(state: MailAgentState) -> dict[str, Any]:
 def make_draft_reply(model: MockModel):
     def draft_reply(state: MailAgentState) -> dict[str, Any]:
         result = model.draft(state["email"], state.get("retrieved_memories", []))
+        usage = result.usage.model_dump() if result.usage is not None else None
         return {
             "draft": result.body,
             "draft_metadata": {
                 "provider": result.provider,
                 "warning": result.warning,
                 "applied_memory_ids": result.applied_memory_ids,
+                # None 表示本次未调用模型（本地模板回退），不是"消耗 0 Token"
+                "usage": usage,
             },
             "trace_events": _event(
                 "draft_reply",
                 provider=result.provider,
                 warning=result.warning,
                 applied_memory_ids=result.applied_memory_ids,
+                prompt_tokens=(usage or {}).get("prompt_tokens"),
+                completion_tokens=(usage or {}).get("completion_tokens"),
             ),
         }
 

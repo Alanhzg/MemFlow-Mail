@@ -907,6 +907,53 @@
         "title": "DetectedTaskResponse",
         "type": "object"
       },
+      "DraftMetadataResponse": {
+        "additionalProperties": true,
+        "description": "草稿来源信息；usage 为 null 表示未调用模型（本地模板回退）。",
+        "properties": {
+          "applied_memory_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Applied Memory Ids",
+            "type": "array"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsageResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "title": "DraftMetadataResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1172,14 +1219,12 @@
           "draft_metadata": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/DraftMetadataResponse"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Draft Metadata"
+            ]
           },
           "email": {
             "additionalProperties": true,
@@ -2210,6 +2255,58 @@
           "pending_calendar"
         ],
         "title": "SummaryResponse",
+        "type": "object"
+      },
+      "TokenUsageResponse": {
+        "additionalProperties": true,
+        "description": "单次模型调用的 Token 消耗；字段为 null 表示无法获知。",
+        "properties": {
+          "cached_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Tokens"
+          },
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          }
+        },
+        "title": "TokenUsageResponse",
         "type": "object"
       },
       "TraceEventResponse": {

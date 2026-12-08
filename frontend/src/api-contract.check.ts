@@ -27,6 +27,7 @@ import type {
   PlanStep,
   SavedMailAccount,
   SyncResult,
+  TokenUsage,
   TraceEvent,
 } from "./types";
 
@@ -66,6 +67,7 @@ export const contractChecks = {
   memoryRecord: true as AssertCovered<MemoryRecord, Schemas["MemoryRecordResponse"]>,
   agentRunPage: true as AssertCovered<AgentRunPage, Schemas["AgentRunPageResponse"]>,
   memoryPage: true as AssertCovered<MemoryPage, Schemas["MemoryPageResponse"]>,
+  tokenUsage: true as AssertCovered<TokenUsage, Schemas["TokenUsageResponse"]>,
   messagePageShape: true as AssertCovered<MessagePage, Schemas["MessagePageResponse"]>,
   calendarEvent: true as AssertCovered<CalendarEvent, Schemas["CalendarEventResponse"]>,
   calendarApproval: true as AssertCovered<CalendarApproval, Schemas["CalendarApprovalResponse"]>,

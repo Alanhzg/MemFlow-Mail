@@ -18,6 +18,21 @@ class TriageResult(BaseModel):
     reason: str = Field(min_length=1)
 
 
+class TokenUsage(BaseModel):
+    """单次模型调用的 Token 消耗。
+
+    ``None`` 表示无法获知（例如 Mock 模型本身不消耗 Token），
+    与"消耗了 0 个 Token"是两件事，不能混用。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    cached_tokens: int | None = None
+
+
 class DraftResult(BaseModel):
     """确保生成的回复草稿不是空字符串。"""
 
@@ -27,6 +42,7 @@ class DraftResult(BaseModel):
     provider: str = "mock"
     warning: str | None = None
     applied_memory_ids: list[str] = Field(default_factory=list)
+    usage: TokenUsage | None = None
 
 
 class ApprovalDecision(BaseModel):

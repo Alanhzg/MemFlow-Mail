@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from app.mock_model import MockModel
-from app.schemas import DraftResult
+from app.schemas import DraftResult, TokenUsage
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +100,7 @@ class DeepSeekModel(MockModel):
                 response.raise_for_status()
                 payload = response.json()
                 content = payload["choices"][0]["message"]["content"]
+                usage = self._parse_usage(payload.get("usage"))
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
                 warning = self._http_failure_warning(status)
@@ -120,6 +121,7 @@ class DeepSeekModel(MockModel):
                 return DraftResult(
                     body=content.strip(),
                     provider="deepseek",
+                    usage=usage,
                     applied_memory_ids=[
                         str(item["memory_id"])
                         for item in memories
@@ -146,6 +148,46 @@ class DeepSeekModel(MockModel):
         reason = reasons.get(status, "服务暂时不可用" if status >= 500 else "请求失败")
         return f"DeepSeek {reason}（HTTP {status}）"
 
+    @staticmethod
+    def _parse_usage(raw: Any) -> TokenUsage | None:
+        """解析响应中的 usage 字段。
+
+        无法解析时返回 ``None`` 而不是填 0——0 会污染"每封消耗多少 Token"
+        的统计，让缺失数据看起来像"没花钱"。
+        """
+
+        if not isinstance(raw, dict):
+            return None
+        prompt = raw.get("prompt_tokens")
+        completion = raw.get("completion_tokens")
+        total = raw.get("total_tokens")
+        cached = None
+        details = raw.get("prompt_tokens_details")
+        if isinstance(details, dict):
+            cached = details.get("cached_tokens")
+        elif raw.get("prompt_cache_hit_tokens") is not None:
+            cached = raw.get("prompt_cache_hit_tokens")
+
+        def as_int(value: Any) -> int | None:
+            return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+        parsed = TokenUsage(
+            prompt_tokens=as_int(prompt),
+            completion_tokens=as_int(completion),
+            total_tokens=as_int(total),
+            cached_tokens=as_int(cached),
+        )
+        if all(
+            value is None
+            for value in (
+                parsed.prompt_tokens,
+                parsed.completion_tokens,
+                parsed.total_tokens,
+            )
+        ):
+            return None
+        return parsed
+
     def _safe_fallback(
         self,
         email: dict[str, Any],
@@ -159,6 +201,8 @@ class DeepSeekModel(MockModel):
             provider="mock",
             warning=f"{warning}，已改用本地安全模板，请在审批中心检查并修改。",
             applied_memory_ids=fallback.applied_memory_ids,
+            # 本地模板不调用模型，没有 Token 消耗；None 表示"未发生"而非"消耗 0"
+            usage=None,
         )
 
     def safe_configuration(self) -> dict[str, str]:

@@ -252,6 +252,8 @@ MEMFLOW_DEEPSEEK_MODEL=deepseek-flash
 | `MEMFLOW_DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | DeepSeek API 地址 |
 | `MEMFLOW_DEEPSEEK_MODEL` | `deepseek-flash` | 草稿模型名称 |
 | `MEMFLOW_DEEPSEEK_TIMEOUT_SECONDS` | `45` | 请求超时秒数 |
+| `MEMFLOW_DEEPSEEK_PRICE_INPUT_PER_1M` | `0` | 输入 Token 单价（元/百万），0 表示未配置 |
+| `MEMFLOW_DEEPSEEK_PRICE_OUTPUT_PER_1M` | `0` | 输出 Token 单价（元/百万），0 表示未配置 |
 | `MEMFLOW_MEMORY_MIN_SCORE` | `1.25` | 强相关记忆最低分 |
 | `MEMFLOW_TIMEZONE` | `Asia/Shanghai` | 待办与日程的时间解析基准 |
 | `MEMFLOW_CORS_METHODS` | `GET,POST,PATCH,DELETE` | 允许跨域的 HTTP 方法 |

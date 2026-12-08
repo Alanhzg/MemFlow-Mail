@@ -112,6 +112,14 @@ export interface ActionPlan {
   steps: PlanStep[];
 }
 
+/** 单次模型调用的 Token 消耗；null 表示未调用模型（本地模板回退）。 */
+export interface TokenUsage {
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  total_tokens?: number | null;
+  cached_tokens?: number | null;
+}
+
 export interface AgentState {
   thread_id: string;
   classification?: "IGNORE" | "NOTIFY" | "DRAFT" | "ESCALATE";
@@ -119,6 +127,12 @@ export interface AgentState {
   priority?: "low" | "normal" | "high" | "urgent";
   priority_reasons?: Array<{ code: string; label: string; source_memory_id?: string | null }>;
   draft?: string;
+  draft_metadata?: {
+    provider?: string;
+    warning?: string | null;
+    applied_memory_ids?: string[];
+    usage?: TokenUsage | null;
+  } | null;
   execution_result?: {
     executed: boolean;
     status: string;

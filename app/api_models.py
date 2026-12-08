@@ -222,6 +222,28 @@ class TraceEventResponse(BaseModel):
     node: str
 
 
+class TokenUsageResponse(BaseModel):
+    """单次模型调用的 Token 消耗；字段为 null 表示无法获知。"""
+
+    model_config = _OPEN
+
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    cached_tokens: int | None = None
+
+
+class DraftMetadataResponse(BaseModel):
+    """草稿来源信息；usage 为 null 表示未调用模型（本地模板回退）。"""
+
+    model_config = _OPEN
+
+    provider: str | None = None
+    warning: str | None = None
+    applied_memory_ids: list[str] = Field(default_factory=list)
+    usage: TokenUsageResponse | None = None
+
+
 class MailAgentStateResponse(BaseModel):
     """LangGraph 的完整状态快照，供执行轨迹与调试使用。
 
@@ -243,7 +265,7 @@ class MailAgentStateResponse(BaseModel):
     retrieved_memories: list[RetrievedMemoryResponse] = Field(default_factory=list)
     applied_rules: list[dict[str, Any]] = Field(default_factory=list)
     draft: str | None = None
-    draft_metadata: dict[str, Any] | None = None
+    draft_metadata: DraftMetadataResponse | None = None
     calendar_suggestion: dict[str, Any] | None = None
     approval: dict[str, Any] | None = None
     execution_result: dict[str, Any] | None = None

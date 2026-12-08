@@ -660,6 +660,21 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * DraftMetadataResponse
+         * @description 草稿来源信息；usage 为 null 表示未调用模型（本地模板回退）。
+         */
+        DraftMetadataResponse: {
+            /** Applied Memory Ids */
+            applied_memory_ids?: string[];
+            /** Provider */
+            provider?: string | null;
+            usage?: components["schemas"]["TokenUsageResponse"] | null;
+            /** Warning */
+            warning?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -756,10 +771,7 @@ export interface components {
             detected_tasks?: components["schemas"]["DetectedTaskResponse"][];
             /** Draft */
             draft?: string | null;
-            /** Draft Metadata */
-            draft_metadata?: {
-                [key: string]: unknown;
-            } | null;
+            draft_metadata?: components["schemas"]["DraftMetadataResponse"] | null;
             /** Email */
             email?: {
                 [key: string]: unknown;
@@ -1118,6 +1130,22 @@ export interface components {
             pending_approvals: number;
             /** Pending Calendar */
             pending_calendar: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TokenUsageResponse
+         * @description 单次模型调用的 Token 消耗；字段为 null 表示无法获知。
+         */
+        TokenUsageResponse: {
+            /** Cached Tokens */
+            cached_tokens?: number | null;
+            /** Completion Tokens */
+            completion_tokens?: number | null;
+            /** Prompt Tokens */
+            prompt_tokens?: number | null;
+            /** Total Tokens */
+            total_tokens?: number | null;
         } & {
             [key: string]: unknown;
         };

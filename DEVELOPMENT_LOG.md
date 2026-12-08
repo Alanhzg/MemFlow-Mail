@@ -823,3 +823,19 @@
 - `scripts/clean_data.ps1` 预览模式确认将清理 41 个目录、19 个文件、约 100.3 MB，受保护文件在列表中明确标注。
 - 清理后核对真实库各表行数与应用启动均正常。
 - `scripts/verify.ps1`：默认模式六项检查中前四项通过；`-Full` 模式六项全部通过（ruff、202 项 pytest、typecheck、build、test:ui、test:e2e）。
+
+## 2026-12-08：阶段5 S1 首批 —— 采集 DeepSeek Token 用量与计价
+
+- `deepseek_model.py` 此前只取 `choices[0].message.content`，**完全丢弃响应中的 `usage` 字段**，导致「每封邮件消耗多少 Token」无法回答。
+- 新增 `TokenUsage` 模型（prompt / completion / total / cached），随 `DraftResult` 返回，并写入 `state.draft_metadata.usage` 与 `trace_events`。
+- **缺失即 `None`，不填 0**：Mock 模型与本地模板回退不消耗 Token，若记 0 会让「未调用模型」看起来像「没花钱」，污染成本统计。该规则有专门测试并用变异验证确认有效。
+- 新增 `MEMFLOW_DEEPSEEK_PRICE_INPUT_PER_1M` / `..._OUTPUT_PER_1M` 计价配置，默认 0 表示未配置；`Settings.estimate_cost()` 在单价未配置或 Token 数缺失时返回 `None` 而非 0。
+- `draft_metadata` 由 `dict[str, Any]` 改为强类型 `DraftMetadataResponse`，使 `usage` 结构进入 OpenAPI，前端类型由生成流程自动同步，并加入 `api-contract.check.ts` 的编译期断言。
+
+### 验证
+
+- 真实 DeepSeek 调用一封邮件实测：`prompt_tokens=182`、`completion_tokens=42`、`total_tokens=224`，草稿正常生成无回退。
+- 新增 `tests/test_token_usage.py` 12 项：用量解析、缓存 Token、缺失为 None（参数化 4 种情形）、回退无用量、Mock 无用量的、计价计算与边界。
+- 变异验证：将「缺失返回 None」改为「缺失填 0」后，`test_missing_usage_is_none_not_zero` 两条参数化用例立即失败，确认测试有效。
+- 契约快照差异经逐字段核对，确认仅新增 usage 相关字段，无其他结构变化。
+- `scripts/verify.ps1`：ruff 通过，**214 项 pytest 全绿**，typecheck 与生产构建通过。

@@ -32,6 +32,12 @@
             "str"
           ],
           "provider": "str",
+          "usage": {
+            "cached_tokens": "int",
+            "completion_tokens": "int",
+            "prompt_tokens": "int",
+            "total_tokens": "int"
+          },
           "warning": "null"
         },
         "email": {
@@ -117,6 +123,7 @@
             ],
             "candidate_memory_created": "bool",
             "classification": "str",
+            "completion_tokens": "int",
             "decision": "str",
             "detected": "bool",
             "due_count": "int",
@@ -128,6 +135,7 @@
             ],
             "node": "str",
             "priority": "str",
+            "prompt_tokens": "int",
             "provider": "str",
             "reason": "str",
             "reason_codes": [
@@ -647,6 +655,12 @@
             "str"
           ],
           "provider": "str",
+          "usage": {
+            "cached_tokens": "int",
+            "completion_tokens": "int",
+            "prompt_tokens": "int",
+            "total_tokens": "int"
+          },
           "warning": "null"
         },
         "email": {
@@ -723,6 +737,7 @@
               "str"
             ],
             "classification": "str",
+            "completion_tokens": "int",
             "detected": "bool",
             "due_count": "int",
             "elevated": "bool",
@@ -732,6 +747,7 @@
             ],
             "node": "str",
             "priority": "str",
+            "prompt_tokens": "int",
             "provider": "str",
             "reason": "str",
             "reason_codes": [
@@ -1060,6 +1076,12 @@
             "str"
           ],
           "provider": "str",
+          "usage": {
+            "cached_tokens": "int",
+            "completion_tokens": "int",
+            "prompt_tokens": "int",
+            "total_tokens": "int"
+          },
           "warning": "null"
         },
         "email": {
@@ -1136,6 +1158,7 @@
               "str"
             ],
             "classification": "str",
+            "completion_tokens": "int",
             "detected": "bool",
             "due_count": "int",
             "elevated": "bool",
@@ -1145,6 +1168,7 @@
             ],
             "node": "str",
             "priority": "str",
+            "prompt_tokens": "int",
             "provider": "str",
             "reason": "str",
             "reason_codes": [

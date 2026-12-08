@@ -30,6 +30,21 @@ class Settings(BaseSettings):
     memory_min_score: float = Field(default=DEFAULT_MEMORY_MIN_SCORE, ge=0, le=2)
     timezone: str = DEFAULT_TIMEZONE
     cors_methods: str = "GET,POST,PATCH,DELETE"
+    # 计价按每百万 Token 配置；默认 0 表示"未配置"，不臆造价格。
+    deepseek_price_input_per_1m: float = 0
+    deepseek_price_output_per_1m: float = 0
+
+    def estimate_cost(self, prompt_tokens: int | None, completion_tokens: int | None) -> float | None:
+        """按配置单价折算一次调用的成本；任一单价未配置时返回 None。"""
+
+        if prompt_tokens is None or completion_tokens is None:
+            return None
+        if self.deepseek_price_input_per_1m <= 0 and self.deepseek_price_output_per_1m <= 0:
+            return None
+        return (
+            prompt_tokens / 1_000_000 * self.deepseek_price_input_per_1m
+            + completion_tokens / 1_000_000 * self.deepseek_price_output_per_1m
+        )
 
     def cors_origin_list(self) -> list[str]:
         """将逗号分隔的前端地址转换为 CORS 白名单。"""
