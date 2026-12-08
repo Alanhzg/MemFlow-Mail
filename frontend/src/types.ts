@@ -82,6 +82,8 @@ export type MemoryPage = PagedResult<MemoryRecord>;
 export interface TraceEvent {
   node: string;
   status: string;
+  /** 该节点执行耗时（毫秒）；被 interrupt 中断的节点不会有值。 */
+  elapsed_ms?: number;
   [key: string]: unknown;
 }
 

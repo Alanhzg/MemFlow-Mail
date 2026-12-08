@@ -841,3 +841,33 @@
 - `scripts/verify.ps1`：ruff 通过，**214 项 pytest 全绿**，typecheck 与生产构建通过。
 - 修复一项快照脆弱性：契约测试此前跟随本地 `.env` 选择模型，本地为 deepseek 时会记录具体 `usage` 值，而 CI 无 `.env` 走 Mock 模型导致快照不匹配。现固定注入 `MockModel`，使快照只描述响应结构、与本地配置无关；已在「有 .env」与「无 .env」两种环境下验证一致。
 
+## 2026-12-08：阶段5 S1 完成 —— 节点计时与延迟基准
+
+- 新增 `app/timing.py`，在图构建层用装饰器为 12 个节点统一注入计时，耗时写入各节点自己的 `trace_events[].elapsed_ms`。`nodes.py` 未改动一行，新增节点也不会漏测。
+- 计时结果合并进节点原事件而非另起一条，避免轨迹页出现只有耗时的空节点。`review_action` 经 `interrupt()` 中断，中断路径不记录耗时——被中断的节点没有完整执行时间，记偏小值会污染分位统计。
+- 新增 `scripts/bench_latency.py`：从真实库副本取样本，按 `graph.start` 到首次 interrupt 的口径统计 `machine_ms`，输出 p50/p90/p95/p99、节点级分位、Token 消耗、回退率，并**按分类拆分**以分离模型开销与系统开销。
+- 修正一处自写统计 bug：用 Mock 模型跑基准时所有草稿 provider 都是 `mock`，被误判为 100% 回退；改为仅在「配置真实模型却回退」时计数。
+
+### 实测基线（2026-12-08）
+
+| 指标 | Mock（100 封） | DeepSeek（50 封） |
+|---|---:|---:|
+| machine_ms p50 | 59.1 ms | 1613.7 ms |
+| machine_ms p95 | 69.9 ms | 2985.5 ms |
+| 纯系统开销（非 DRAFT p50） | ≈45 ms | ≈46 ms |
+| Tokens / 封 | 不适用 | 634.6 |
+| 回退率 | 不适用 | 0%（32 草稿） |
+
+### 关键发现
+
+- **瓶颈取决于运行模式**：Mock 下非 DRAFT 路径 p50 ≈45 ms，63 ms 里系统开销占主导；DeepSeek 下 DRAFT p50 1886 ms 里模型调用占约 97%。**「降低 p95」必须先声明模式**，否则优化方向会做错。
+- 对 30 次连续运行做 profiling（复用 service 排除初始化干扰）：`sqlite3.execute` 46% + `commit` 16% = **SQLite 写入占 62%**，主因是 LangGraph 每节点写一次完整状态检查点（`state_json` 单条 5–11 KB）。
+- 交叉验证：同一封邮件仅切换 Checkpointer，`InMemorySaver` p50 8.3 ms、`SqliteSaver` 25.5 ms，检查点单独带来约 17 ms/封。
+
+### 验证
+
+- 新增 `tests/test_timing.py` 11 项：耗时合并进既有事件、无事件时补建、非 dict 透传、真实时长、全节点覆盖断言、分位数与汇总边界。
+- 契约快照已更新（`trace_events` 新增 `elapsed_ms: float`），逐字段核对无其他变化。
+- `scripts/verify.ps1`：ruff 通过，**225 项 pytest 全绿**，typecheck 与生产构建通过。
+- 基准明细与口径写入 `docs/benchmarks/README_v1.0.md`，路线文档 §7.3 对照表已填入真实基线。
+

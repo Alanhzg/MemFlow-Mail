@@ -14,3 +14,8 @@ frontend/test-results/
 
 # 本地生成的验证报告
 verification-report.html
+.bench-tmp/
+
+# 凭据加密密钥：正常位于 data/ 下，但以根目录数据库启动时会落到仓库根，
+# 这里兜底禁止提交，避免密钥意外入库。
+*.key

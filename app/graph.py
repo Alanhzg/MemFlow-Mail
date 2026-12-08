@@ -24,6 +24,7 @@ from app.nodes import (
 from app.providers.mail import MailProvider
 from app.routing import route_after_memory_rules, route_after_triage
 from app.state import MailAgentState
+from app.timing import with_timing
 
 
 def build_graph(
@@ -41,18 +42,19 @@ def build_graph(
     model = model or MockModel()
     builder = StateGraph(MailAgentState)
 
-    builder.add_node("parse_email", parse_email)
-    builder.add_node("triage_email", make_triage_email(model))
-    builder.add_node("extract_tasks", extract_tasks)
-    builder.add_node("plan_actions", plan_actions)
-    builder.add_node("retrieve_memory", make_retrieve_memory(memory_reader))
-    builder.add_node("apply_memory_rules", apply_memory_rules)
-    builder.add_node("assess_priority", assess_priority)
-    builder.add_node("suggest_calendar", suggest_calendar)
-    builder.add_node("draft_reply", make_draft_reply(model))
-    builder.add_node("review_action", review_action)
-    builder.add_node("execute_mock_action", make_execute_mock_action(provider))
-    builder.add_node("update_memory", make_update_memory(memory_writer))
+    # 统一在图构建层包裹计时，节点自身保持纯粹，也不会因为新增节点而漏测。
+    builder.add_node("parse_email", with_timing(parse_email))
+    builder.add_node("triage_email", with_timing(make_triage_email(model)))
+    builder.add_node("extract_tasks", with_timing(extract_tasks))
+    builder.add_node("plan_actions", with_timing(plan_actions))
+    builder.add_node("retrieve_memory", with_timing(make_retrieve_memory(memory_reader)))
+    builder.add_node("apply_memory_rules", with_timing(apply_memory_rules))
+    builder.add_node("assess_priority", with_timing(assess_priority))
+    builder.add_node("suggest_calendar", with_timing(suggest_calendar))
+    builder.add_node("draft_reply", with_timing(make_draft_reply(model)))
+    builder.add_node("review_action", with_timing(review_action))
+    builder.add_node("execute_mock_action", with_timing(make_execute_mock_action(provider)))
+    builder.add_node("update_memory", with_timing(make_update_memory(memory_writer)))
 
     builder.add_edge(START, "parse_email")
     builder.add_edge("parse_email", "triage_email")

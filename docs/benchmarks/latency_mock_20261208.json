@@ -1,0 +1,188 @@
+{
+  "generated_at": "2026-12-08T17:20:44+08:00",
+  "model": "mock",
+  "model_name": "mock",
+  "samples": 100,
+  "environment": {
+    "python": "3.12.14",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD"
+  },
+  "machine_ms": {
+    "count": 100,
+    "mean": 57.643,
+    "p50": 59.09,
+    "p90": 67.896,
+    "p95": 69.876,
+    "p99": 83.11,
+    "min": 39.8,
+    "max": 90.599
+  },
+  "machine_ms_by_class": {
+    "DRAFT": {
+      "count": 65,
+      "mean": 63.825,
+      "p50": 63.099,
+      "p90": 69.627,
+      "p95": 72.373,
+      "p99": 85.757,
+      "min": 56.164,
+      "max": 90.599
+    },
+    "ESCALATE": {
+      "count": 1,
+      "mean": 55.354,
+      "p50": 55.354,
+      "p90": 55.354,
+      "p95": 55.354,
+      "p99": 55.354,
+      "min": 55.354,
+      "max": 55.354
+    },
+    "IGNORE": {
+      "count": 9,
+      "mean": 48.41,
+      "p50": 47.218,
+      "p90": 55.129,
+      "p95": 56.209,
+      "p99": 57.073,
+      "min": 41.645,
+      "max": 57.289
+    },
+    "NOTIFY": {
+      "count": 25,
+      "mean": 44.983,
+      "p50": 42.549,
+      "p90": 50.775,
+      "p95": 55.08,
+      "p99": 59.365,
+      "min": 39.8,
+      "max": 60.399
+    }
+  },
+  "node_ms": {
+    "apply_memory_rules": {
+      "count": 66,
+      "mean": 0.092,
+      "p50": 0.075,
+      "p90": 0.153,
+      "p95": 0.2,
+      "p99": 0.282,
+      "min": 0.022,
+      "max": 0.331
+    },
+    "assess_priority": {
+      "count": 100,
+      "mean": 0.059,
+      "p50": 0.042,
+      "p90": 0.114,
+      "p95": 0.123,
+      "p99": 0.238,
+      "min": 0.021,
+      "max": 0.394
+    },
+    "draft_reply": {
+      "count": 65,
+      "mean": 0.036,
+      "p50": 0.032,
+      "p90": 0.049,
+      "p95": 0.051,
+      "p99": 0.064,
+      "min": 0.03,
+      "max": 0.078
+    },
+    "extract_tasks": {
+      "count": 100,
+      "mean": 0.154,
+      "p50": 0.085,
+      "p90": 0.172,
+      "p95": 0.185,
+      "p99": 0.563,
+      "min": 0.021,
+      "max": 5.461
+    },
+    "parse_email": {
+      "count": 100,
+      "mean": 0.006,
+      "p50": 0.005,
+      "p90": 0.006,
+      "p95": 0.007,
+      "p99": 0.01,
+      "min": 0.004,
+      "max": 0.021
+    },
+    "plan_actions": {
+      "count": 100,
+      "mean": 0.011,
+      "p50": 0.012,
+      "p90": 0.013,
+      "p95": 0.013,
+      "p99": 0.015,
+      "min": 0.007,
+      "max": 0.016
+    },
+    "retrieve_memory": {
+      "count": 66,
+      "mean": 8.251,
+      "p50": 8.098,
+      "p90": 9.709,
+      "p95": 10.374,
+      "p99": 10.859,
+      "min": 6.302,
+      "max": 11.264
+    },
+    "suggest_calendar": {
+      "count": 65,
+      "mean": 0.049,
+      "p50": 0.024,
+      "p90": 0.114,
+      "p95": 0.12,
+      "p99": 0.201,
+      "min": 0.007,
+      "max": 0.202
+    },
+    "triage_email": {
+      "count": 100,
+      "mean": 0.203,
+      "p50": 0.152,
+      "p90": 0.427,
+      "p95": 0.461,
+      "p99": 0.704,
+      "min": 0.049,
+      "max": 0.826
+    },
+    "update_memory": {
+      "count": 34,
+      "mean": 0.003,
+      "p50": 0.003,
+      "p90": 0.003,
+      "p95": 0.004,
+      "p99": 0.005,
+      "min": 0.002,
+      "max": 0.005
+    }
+  },
+  "tokens": {
+    "prompt": {
+      "count": 0
+    },
+    "completion": {
+      "count": 0
+    },
+    "per_email_avg": null,
+    "samples": 0
+  },
+  "cost_per_email": null,
+  "cost_note": "未配置单价（MEMFLOW_DEEPSEEK_PRICE_*_PER_1M 为 0）",
+  "fallback": {
+    "count": 0,
+    "rate": 0.0,
+    "drafted": 65
+  },
+  "classification": {
+    "IGNORE": 9,
+    "NOTIFY": 25,
+    "DRAFT": 65,
+    "ESCALATE": 1
+  }
+}

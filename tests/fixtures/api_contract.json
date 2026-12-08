@@ -122,6 +122,7 @@
             "decision": "str",
             "detected": "bool",
             "due_count": "int",
+            "elapsed_ms": "float",
             "elevated": "bool",
             "episodic_memory_created": "bool",
             "goal": "str",
@@ -730,6 +731,7 @@
             "completion_tokens": "null",
             "detected": "bool",
             "due_count": "int",
+            "elapsed_ms": "float",
             "elevated": "bool",
             "goal": "str",
             "memory_ids": [
@@ -810,6 +812,7 @@
             "candidate_memory_created": "bool",
             "classification": "str",
             "due_count": "int",
+            "elapsed_ms": "float",
             "episodic_memory_created": "bool",
             "goal": "str",
             "node": "str",
@@ -883,6 +886,7 @@
             "candidate_memory_created": "bool",
             "classification": "str",
             "due_count": "int",
+            "elapsed_ms": "float",
             "episodic_memory_created": "bool",
             "goal": "str",
             "node": "str",
@@ -1001,6 +1005,7 @@
           {
             "classification": "str",
             "due_count": "int",
+            "elapsed_ms": "float",
             "elevated": "bool",
             "goal": "str",
             "memory_ids": [
@@ -1146,6 +1151,7 @@
             "completion_tokens": "null",
             "detected": "bool",
             "due_count": "int",
+            "elapsed_ms": "float",
             "elevated": "bool",
             "goal": "str",
             "memory_ids": [
@@ -1227,6 +1233,7 @@
             "candidate_memory_created": "bool",
             "classification": "str",
             "due_count": "int",
+            "elapsed_ms": "float",
             "episodic_memory_created": "bool",
             "goal": "str",
             "node": "str",
@@ -1301,6 +1308,7 @@
             "candidate_memory_created": "bool",
             "classification": "str",
             "due_count": "int",
+            "elapsed_ms": "float",
             "episodic_memory_created": "bool",
             "goal": "str",
             "node": "str",
@@ -1420,6 +1428,7 @@
           {
             "classification": "str",
             "due_count": "int",
+            "elapsed_ms": "float",
             "elevated": "bool",
             "goal": "str",
             "memory_ids": [

@@ -266,13 +266,20 @@ def test_external_write_without_approval_is_rejected():
 
 | 指标 | 基线（S1/S2） | 现状（S5） | 变化 | 测量方法 | 样本量 |
 |---|---:|---:|---:|---|---:|
-| machine p95（Mock） | 待测 | 待测 | — | `bench_latency.py` | 100 |
-| machine p95（DeepSeek） | 待测 | 待测 | — | 同上 | 100 |
-| 平均 Token/封 | 待测 | 待测 | — | 同上 | 100 |
+| machine p50（Mock） | **59.1 ms** | 待测 | — | `bench_latency.py` | 100 |
+| machine p95（Mock） | **69.9 ms** | 待测 | — | 同上 | 100 |
+| machine p50（DeepSeek） | **1613.7 ms** | 待测 | — | 同上 | 50 |
+| machine p95（DeepSeek） | **2985.5 ms** | 待测 | — | 同上 | 50 |
+| 纯系统开销（非 DRAFT p50） | **≈46 ms** | 待测 | — | 同上，按路径拆分 | 17 |
+| 平均 Token/封 | **634.6** | 待测 | — | 同上 | 32 |
 | 分类 macro-F1 | 待测 | 待测 | — | `evaluate_quality.py` | 50 |
 | 高风险召回 | 待测 | 待测 | — | 同上 | 50 |
 | 带依据回复占比 | 待测 | 待测 | — | §7.5 协议 | 30–40 |
-| 回退率 | 待测 | 待测 | — | `bench_latency.py` | 100 |
+| 回退率 | **0%**（32 草稿） | 待测 | — | `bench_latency.py` | 32 |
+
+> **S1 已完成（2026-12-08）**，基线明细见 `docs/benchmarks/README_v1.0.md`。
+> 关键结论：Mock 模式下系统开销占主导（SQLite 检查点写入 62%），DeepSeek 模式下模型调用占 97%。
+> **「降低 p95」必须先声明运行模式**，否则优化方向会做错。
 
 **「待测」不是占位符，是待填的真实空位。** 全部填满后，这些数字才可以进简历。
 
