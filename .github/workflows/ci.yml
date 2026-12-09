@@ -1,10 +1,11 @@
 name: CI
 
 on:
+  # 所有分支 push 都跑 CI：开发分支切换频繁，硬编码分支名会漏跑
   push:
-    branches: [main, stage5]
+  # PR 只在合并目标为 main 时跑，避免重复
   pull_request:
-    branches: [main, stage5]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
