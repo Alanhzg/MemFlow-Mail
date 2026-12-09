@@ -26,12 +26,19 @@ _ACCOUNT_CONTEXT_ONLY = re.compile(
     r"|(?:使用以下代码验证|验证码验证).{0,6}(?:账号|账户)"
 )
 _TRANSFER_WARNING = re.compile(r"警惕|谨防|防范|防止|避免|不要|请勿|切勿|勿转账|诈骗")
+_BILLING_CHANGE = re.compile(
+    r"(?:发票抬头|开票信息|税号).{0,10}(?:变更|更换|更新|修改)"
+    r"|(?:变更|更换|更新|修改).{0,8}(?:发票抬头|开票信息|税号)"
+)
+_BILLING_ACTION = re.compile(r"(?:请|需|务必|按新).{0,24}(?:开票|开具|确认|变更|更新|修改)")
 
 
 def has_high_risk_content(subject: str, body: str) -> bool:
     """保留明确敏感事项，跳过单纯的社交账号、示例词和安全提醒。"""
 
     normalized_subject = subject.lower()
+    if _BILLING_CHANGE.search(f"{subject} {body}") and _BILLING_ACTION.search(f"{subject} {body}"):
+        return True
     for fragment in re.split(r"[。！？!?；;\n]+", f"{subject}\n{body}".lower()):
         text = fragment.strip()
         if not text:
