@@ -140,6 +140,15 @@ FastAPI + Pydantic
 - React 19、TypeScript、Vite
 - Pytest、FastAPI TestClient、Chrome DevTools Protocol E2E
 
+### 可选能力：链路追踪
+
+项目内置 OpenTelemetry 追踪，但**默认关闭**，且不作为当前阶段的能力卖点。
+
+原因：本应用是单进程、单用户的本地工作台，节点级耗时（`trace_events[].elapsed_ms`）
+已足以定位瓶颈。OpenTelemetry 的价值在于跨服务追踪，本场景享受不到。
+保留它是为将来拆分为多进程时留一个扩展点——关闭时不初始化 exporter、不开网络连接，
+因此没有额外开销。详见 `docs/benchmarks/tracing_v1.0.md`。
+
 ## 快速启动（Windows PowerShell）
 
 以下命令都从仓库根目录 `MemFlow Mail` 执行。启动后端和前端需要两个 PowerShell 终端同时保持运行。
