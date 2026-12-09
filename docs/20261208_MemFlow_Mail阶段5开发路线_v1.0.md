@@ -233,7 +233,7 @@ def timed_node(fn):
 | S2-1 | 分类标注集扩至 50 条，覆盖 4 分类 × 高风险/正常 | `tests/fixtures/eval/classification.jsonl` |
 | S2-2 | 检索标注集扩至 25 条（含 5 条反例：应当无召回） | `tests/fixtures/eval/retrieval.jsonl` |
 | S2-3 | 留出集划分：从 286 封中取 70 封，固定种子，冻结清单 | `docs/benchmarks/holdout_manifest.json` |
-| S2-4 | 评估器升级：macro-F1、混淆矩阵、Cohen's kappa、precision@3 | `scripts/evaluate_quality.py` |
+| S2-4 | 评估器升级：macro-F1、混淆矩阵、precision@3；记录标注者数量 | `scripts/eval_stage5.py` |
 | S2-5 | 报告输出：JSON + Markdown 双格式 | `docs/benchmarks/eval_<date>.md` |
 
 ### **4.3 标注纪律**
@@ -245,7 +245,7 @@ def timed_node(fn):
 ### **4.4 验收**
 
 1. 三个数据集规模达标，且 `holdout_manifest.json` 含种子与文件哈希。
-2. `evaluate_quality.py` 输出混淆矩阵与 kappa。
+2. `eval_stage5.py` 输出混淆矩阵；当前只有一位标注者，报告中声明无法计算标注者间 kappa。
 3. 留出集文件被标记为 `frozen: true`，脚本检测到调参后复用即告警。
 4. 全量评测 < 3 分钟（Mock）。
 
@@ -429,8 +429,8 @@ def test_external_write_without_approval_is_rejected():
 | Token/封 | S1 | ✅ **已有基线** | **635.4** |
 | 流式首字延迟 TTFT | S1+ | ✅ **已有实测** | **p50 1374 ms / p95 2263 ms** |
 | 用户感知等待降低 | S1+ | ✅ **已有实测** | **1715 → 1374 ms（-19.9%）** |
-| 分类 macro-F1（N=50） | S2 | 未开始 | — |
-| 高风险召回 100%（N=50） | S2 | 未开始 | — |
+| 分类 macro-F1（N=50） | S2 | 已复测 | 开发集 0.6287 → **0.8845**；真实样本 0.44 → **0.84**；误入 DRAFT 由 16 封降至 **2 封**，剩余 4 条均为推广内容漏判 |
+| 高风险召回（10 条合成高风险样本） | S2 | 已复测 | 9/10 → **10/10**；50 条开发样本中高风险误报 **0** 封 |
 | 227 项测试 / 8 项幂等 | 已完成 | ✅ 可写 | 227 项 |
 | 响应体积 −96.3% / −82.0% | 已完成 | ✅ 可写 | 282.4→10.3 KB 等 |
 | 4 并发 → 1 次发信 | 已完成 | ✅ 可写 | 变异验证通过 |
@@ -461,7 +461,7 @@ def test_external_write_without_approval_is_rejected():
 
 S1 已于 2026-12-08 完成（见 §2），基线数据在 `docs/benchmarks/README_v1.0.md`。
 
-**当前起点是 S2：评测集扩容。**
+**以下保留 S2 的初始实施步骤；该阶段已完成，以上复测结果来自开发集。**
 
 ```powershell
 # 1. 确认基线仍可用

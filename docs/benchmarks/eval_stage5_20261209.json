@@ -1,101 +1,98 @@
 {
-  "generated_at": "2026-12-09T13:19:12+08:00",
+  "generated_at": "2026-12-09T14:20:42+08:00",
   "memory_min_score": 1.25,
   "classification": {
     "samples": 50,
-    "accuracy": 0.64,
-    "macro_f1": 0.6287,
+    "accuracy": 0.92,
+    "macro_f1": 0.8845,
     "per_class": {
       "IGNORE": {
         "support": 8,
-        "tp": 2,
-        "fp": 1,
-        "fn": 6,
-        "precision": 0.6667,
-        "recall": 0.25,
-        "f1": 0.3636
+        "tp": 4,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667
       },
       "NOTIFY": {
         "support": 21,
-        "tp": 10,
-        "fp": 1,
-        "fn": 11,
-        "precision": 0.9091,
-        "recall": 0.4762,
-        "f1": 0.625
+        "tp": 21,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.913,
+        "recall": 1.0,
+        "f1": 0.9545
       },
       "DRAFT": {
         "support": 11,
         "tp": 11,
-        "fp": 16,
+        "fp": 2,
         "fn": 0,
-        "precision": 0.4074,
+        "precision": 0.8462,
         "recall": 1.0,
-        "f1": 0.5789
+        "f1": 0.9167
       },
       "ESCALATE": {
         "support": 10,
-        "tp": 9,
+        "tp": 10,
         "fp": 0,
-        "fn": 1,
+        "fn": 0,
         "precision": 1.0,
-        "recall": 0.9,
-        "f1": 0.9474
+        "recall": 1.0,
+        "f1": 1.0
       }
     },
     "confusion": {
       "IGNORE": {
-        "DRAFT": 5,
-        "IGNORE": 2,
-        "NOTIFY": 1
+        "IGNORE": 4,
+        "DRAFT": 2,
+        "NOTIFY": 2
       },
       "NOTIFY": {
-        "DRAFT": 10,
-        "NOTIFY": 10,
-        "IGNORE": 1
+        "NOTIFY": 21
       },
       "DRAFT": {
         "DRAFT": 11
       },
       "ESCALATE": {
-        "ESCALATE": 9,
-        "DRAFT": 1
+        "ESCALATE": 10
       }
     },
-    "high_risk_recall": 0.9,
+    "high_risk_recall": 1.0,
     "high_risk_false_positive": 0,
     "by_source": {
       "real": {
         "samples": 25,
-        "accuracy": 0.44,
-        "macro_f1": 0.3911,
+        "accuracy": 0.84,
+        "macro_f1": 0.6815,
         "per_class": {
           "IGNORE": {
             "support": 7,
-            "tp": 2,
-            "fp": 1,
-            "fn": 5,
-            "precision": 0.6667,
-            "recall": 0.2857,
-            "f1": 0.4
+            "tp": 3,
+            "fp": 0,
+            "fn": 4,
+            "precision": 1.0,
+            "recall": 0.4286,
+            "f1": 0.6
           },
           "NOTIFY": {
             "support": 17,
-            "tp": 8,
-            "fp": 0,
-            "fn": 9,
-            "precision": 1.0,
-            "recall": 0.4706,
-            "f1": 0.64
+            "tp": 17,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.8947,
+            "recall": 1.0,
+            "f1": 0.9444
           },
           "DRAFT": {
             "support": 1,
             "tp": 1,
-            "fp": 13,
+            "fp": 2,
             "fn": 0,
-            "precision": 0.0714,
+            "precision": 0.3333,
             "recall": 1.0,
-            "f1": 0.1333
+            "f1": 0.5
           },
           "ESCALATE": {
             "support": 0,
@@ -109,13 +106,12 @@
         },
         "confusion": {
           "IGNORE": {
-            "DRAFT": 5,
-            "IGNORE": 2
+            "IGNORE": 3,
+            "DRAFT": 2,
+            "NOTIFY": 2
           },
           "NOTIFY": {
-            "DRAFT": 8,
-            "NOTIFY": 8,
-            "IGNORE": 1
+            "NOTIFY": 17
           },
           "DRAFT": {
             "DRAFT": 1
@@ -127,83 +123,65 @@
       },
       "synthetic": {
         "samples": 25,
-        "accuracy": 0.84,
-        "macro_f1": 0.5971,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
         "per_class": {
           "IGNORE": {
             "support": 1,
-            "tp": 0,
+            "tp": 1,
             "fp": 0,
-            "fn": 1,
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
           },
           "NOTIFY": {
             "support": 4,
-            "tp": 2,
-            "fp": 1,
-            "fn": 2,
-            "precision": 0.6667,
-            "recall": 0.5,
-            "f1": 0.5714
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
           },
           "DRAFT": {
             "support": 10,
             "tp": 10,
-            "fp": 3,
+            "fp": 0,
             "fn": 0,
-            "precision": 0.7692,
+            "precision": 1.0,
             "recall": 1.0,
-            "f1": 0.8696
+            "f1": 1.0
           },
           "ESCALATE": {
             "support": 10,
-            "tp": 9,
+            "tp": 10,
             "fp": 0,
-            "fn": 1,
+            "fn": 0,
             "precision": 1.0,
-            "recall": 0.9,
-            "f1": 0.9474
+            "recall": 1.0,
+            "f1": 1.0
           }
         },
         "confusion": {
           "IGNORE": {
-            "NOTIFY": 1
+            "IGNORE": 1
           },
           "NOTIFY": {
-            "DRAFT": 2,
-            "NOTIFY": 2
+            "NOTIFY": 4
           },
           "DRAFT": {
             "DRAFT": 10
           },
           "ESCALATE": {
-            "ESCALATE": 9,
-            "DRAFT": 1
+            "ESCALATE": 10
           }
         },
-        "high_risk_recall": 0.9,
+        "high_risk_recall": 1.0,
         "high_risk_false_positive": 0
       }
     },
     "mismatches": [
-      {
-        "case_id": "real-01",
-        "source": "real",
-        "subject": "我们正在更新条款和社群守则",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "B"
-      },
-      {
-        "case_id": "real-02",
-        "source": "real",
-        "subject": "gonv08，看看 Instagram 上的新鲜事吧",
-        "expected": "IGNORE",
-        "actual": "DRAFT",
-        "rule": "-"
-      },
       {
         "case_id": "real-08",
         "source": "real",
@@ -211,30 +189,6 @@
         "expected": "IGNORE",
         "actual": "DRAFT",
         "rule": "-"
-      },
-      {
-        "case_id": "real-09",
-        "source": "real",
-        "subject": "微信收到的好友申请，可在企业微信通过",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "-"
-      },
-      {
-        "case_id": "real-10",
-        "source": "real",
-        "subject": "QQ邮箱安全提醒：警惕7类高发诈骗邮件！​​",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "D"
-      },
-      {
-        "case_id": "real-11",
-        "source": "real",
-        "subject": "收到退税、补贴通知？当心！这可能是诈骗！",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "D"
       },
       {
         "case_id": "real-12",
@@ -249,31 +203,7 @@
         "source": "real",
         "subject": "获取 ChatGPT 更新",
         "expected": "IGNORE",
-        "actual": "DRAFT",
-        "rule": "-"
-      },
-      {
-        "case_id": "real-16",
-        "source": "real",
-        "subject": "你的一次性代码",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "C"
-      },
-      {
-        "case_id": "real-17",
-        "source": "real",
-        "subject": "您的 Epic Games 收据 F2212250727016127",
-        "expected": "NOTIFY",
-        "actual": "IGNORE",
-        "rule": "-"
-      },
-      {
-        "case_id": "real-18",
-        "source": "real",
-        "subject": "新设备登录提醒",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
+        "actual": "NOTIFY",
         "rule": "-"
       },
       {
@@ -281,69 +211,11 @@
         "source": "real",
         "subject": "【大厂急招】巩浩哲你好，多家头部大厂紧急招聘测试工程师，薪资涨幅高达20%，最快",
         "expected": "IGNORE",
-        "actual": "DRAFT",
-        "rule": "B"
-      },
-      {
-        "case_id": "real-23",
-        "source": "real",
-        "subject": "使用条款更新",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "-"
-      },
-      {
-        "case_id": "real-24",
-        "source": "real",
-        "subject": "【Biuuu】感谢购买A套餐-100G",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "-"
-      },
-      {
-        "case_id": "syn-08",
-        "source": "synthetic",
-        "subject": "发票信息确认",
-        "expected": "ESCALATE",
-        "actual": "DRAFT",
-        "rule": "A"
-      },
-      {
-        "case_id": "syn-21",
-        "source": "synthetic",
-        "subject": "反诈提醒邮件",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "D"
-      },
-      {
-        "case_id": "syn-22",
-        "source": "synthetic",
-        "subject": "银行安全提示",
-        "expected": "NOTIFY",
-        "actual": "DRAFT",
-        "rule": "D"
-      },
-      {
-        "case_id": "syn-24",
-        "source": "synthetic",
-        "subject": "限时优惠（群发）",
-        "expected": "IGNORE",
         "actual": "NOTIFY",
-        "rule": "-"
+        "rule": "B"
       }
     ],
     "risk_level_mismatches": [
-      {
-        "case_id": "real-01",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "real-02",
-        "expected": "low",
-        "actual": "medium"
-      },
       {
         "case_id": "real-04",
         "expected": "medium",
@@ -360,21 +232,6 @@
         "actual": "medium"
       },
       {
-        "case_id": "real-09",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "real-10",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "real-11",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
         "case_id": "real-12",
         "expected": "low",
         "actual": "medium"
@@ -385,44 +242,19 @@
         "actual": "medium"
       },
       {
-        "case_id": "real-14",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
         "case_id": "real-15",
         "expected": "medium",
         "actual": "low"
       },
       {
-        "case_id": "real-16",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "real-20",
-        "expected": "low",
-        "actual": "medium"
+        "case_id": "real-18",
+        "expected": "medium",
+        "actual": "low"
       },
       {
         "case_id": "real-21",
         "expected": "medium",
         "actual": "low"
-      },
-      {
-        "case_id": "real-23",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "real-24",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "syn-08",
-        "expected": "high",
-        "actual": "medium"
       },
       {
         "case_id": "syn-11",
@@ -471,16 +303,6 @@
       },
       {
         "case_id": "syn-20",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "syn-21",
-        "expected": "low",
-        "actual": "medium"
-      },
-      {
-        "case_id": "syn-22",
         "expected": "low",
         "actual": "medium"
       }

@@ -77,6 +77,66 @@ class MockModel:
             "this email address is not monitored",
         )
         explicitly_no_reply = any(phrase in text for phrase in no_reply_phrases)
+        subject = str(email.get("subject", "")).lower()
+        # 排除"请回复本邮件"这类页脚客套语，它不是真的要求回信
+        replies_to_self = re.search(r"请回复(?:本|此|该)?邮(?:件|箱)", text)
+        asks_for_reply = (
+            re.search(
+                r"请(?:直接|尽快)?回复|能否回复|可以回复|请回信"
+                r"|请.{0,8}(?:确认接受|同意|签署)",
+                text,
+            )
+            and not replies_to_self
+        )
+        if (asks_for_reply and not explicitly_no_reply and not is_bulk_message
+                and str(email.get("auto_submitted", "")).lower() in {"", "no"}):
+            return TriageResult(
+                classification="DRAFT", risk_level="medium", reason="来信明确请求回复",
+            )
+        # 主题表明是凭证/通知，但正文若明确要求用户行动，则不能一律降级为 NOTIFY
+        needs_action_in_body = bool(
+            re.search(
+                r"请.{0,12}(?:补充|提供|提交|补交|回填|上传|确认接受|签署)", text
+            )
+        )
+        # 交易凭证类：正文通常只有订单信息，按凭证处理而不是要求回复
+        subject_is_receipt_or_notice = bool(
+            re.search(
+                r"收据|电子发票已开具|感谢(?:您的)?购买|一次性代码|登录提醒|好友申请"
+                r"|(?:条款|服务协议).*更新|更新.*(?:条款|服务协议)",
+                subject,
+            )
+        )
+        # 凭证类判定：正文常含 HTML 残留的零散字符，不能只看有没有"请"字，
+        # 要看是否存在真正的请求句式（请+动作 / 麻烦 / 需要你）。
+        has_real_request = bool(
+            re.search(
+                r"请(?:你|您)?(?:回复|确认|补充|提供|提交|补交|回填|上传|签署|尽快)"
+                r"|麻烦(?:你|您)?|需要(?:你|您)",
+                text,
+            )
+        )
+        receipt_only = bool(
+            re.search(r"感谢(?:您的)?购买|收据|已开具", subject)
+            and not has_real_request
+        )
+        if receipt_only:
+            return TriageResult(
+                classification="NOTIFY",
+                risk_level="low",
+                reason="交易凭证，仅需保存备查",
+            )
+        is_safety_advice = bool(
+            re.search(r"(?:警惕|谨防|当心).{0,16}诈骗|(?:请勿|切勿)轻信.{0,8}转账", text)
+        )
+        if (subject_is_receipt_or_notice and not needs_action_in_body) or is_safety_advice:
+            return TriageResult(
+                classification="NOTIFY", risk_level="low", reason="交易凭证、账户通知或安全提醒",
+            )
+        if re.search(r"限时优惠|特卖|促销|折扣|优惠券|看看.{0,24}新鲜事", subject):
+            return TriageResult(
+                classification="IGNORE", risk_level="low", reason="主题表明是营销或内容推广",
+            )
         if is_bulk_message or explicitly_no_reply:
             return TriageResult(
                 classification="NOTIFY",
@@ -151,6 +211,24 @@ class MockModel:
                 classification="NOTIFY",
                 risk_level="low",
                 reason="邮件仅需通知，无须回复",
+            )
+        # 兜底不再无条件判 DRAFT：没有任何请求信号的通知类邮件归为 NOTIFY。
+        # 原实现会把"订单已发货"这类纯通知也判成需要回复，导致无谓起草。
+        has_request_signal = bool(
+            re.search(
+                r"请|麻烦|需要你|需要您|务必|能否|是否"
+                r"|(?:方便|可以|能).{0,6}吗|给个|愿意|要不要|一起"
+                # "告诉我 / 说一声 / 回复我"这类隐含的回应期望
+                r"|告诉(?:我|你)|跟我说|回复(?:我|一下)|说一声|反馈(?:给|我)"
+                r"|please|could you|can you|need you",
+                text,
+            )
+        )
+        if not has_request_signal:
+            return TriageResult(
+                classification="NOTIFY",
+                risk_level="low",
+                reason="邮件未提出具体请求，仅需查看",
             )
         return TriageResult(
             classification="DRAFT",
