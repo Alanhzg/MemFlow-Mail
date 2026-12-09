@@ -33,6 +33,14 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 
 ---
 
+> **⚠️ 本文件的 S4（MCP 接入）计划已作废。**
+> 2026-12-09 的 JD 调研发现 MCP 在 LangChain 104 个在招岗位中出现 0 次，
+> 国内仅列为加分项；单用户场景下协议价值无法兑现。后续计划改见
+> `docs/20261209_MemFlow_Mail三轮迭代实施方案_v1.0.md`。
+> S1 / S2 / S3 的已完成内容不受影响。
+
+---
+
 ## **2. 阶段总览**
 
 | 阶段 | 主题 | 核心产出 | 预估 | 依赖 |
@@ -53,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 | S1+ 流式输出（原计划外） | ✅ 完成 | 2026-12-08 18:20 | `7775803`、`ab369a7` |
 | S2 评测集扩容 | ✅ 完成 | 2026-12-09 13:40 | `dbaba3b` |
 | S3 OpenTelemetry | ✅ 完成 | 2026-12-09 14:55 | `976cc4a` |
-| S4 MCP 接入 | ⬜ 未开始 | — | — |
+| ~~S4 MCP 接入~~ | ❌ **已取消**（见顶部说明） | — | — |
 | S5 效果复测 | ⬜ 未开始 | — | — |
 
 ### **2.2 已完成的开发记录**
