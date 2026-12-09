@@ -1,0 +1,132 @@
+[
+  {
+    "memory_id": "m-teacher-formal",
+    "memory_type": "semantic",
+    "content": "回复老师时保持简短、正式",
+    "structured_value": {
+      "contact": "teacher@example.com"
+    },
+    "confidence": 1.0,
+    "importance": 0.9,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-teacher-deadline",
+    "memory_type": "semantic",
+    "content": "回复老师时说明项目交付日期",
+    "structured_value": {
+      "contact": "teacher@example.com"
+    },
+    "confidence": 1.0,
+    "importance": 0.8,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-boss-concise",
+    "memory_type": "semantic",
+    "content": "回复上级时先给结论再补细节",
+    "structured_value": {
+      "contact": "boss@example.com"
+    },
+    "confidence": 1.0,
+    "importance": 0.8,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-client-scope",
+    "memory_type": "semantic",
+    "content": "客户询价时先确认需求范围再报价",
+    "structured_value": {
+      "contact": "client@example.com"
+    },
+    "confidence": 1.0,
+    "importance": 0.8,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-friend-casual",
+    "memory_type": "semantic",
+    "content": "和朋友交流可以口语化，不必正式",
+    "structured_value": {
+      "contact": "friend@example.com"
+    },
+    "confidence": 1.0,
+    "importance": 0.7,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-global-concise",
+    "memory_type": "semantic",
+    "content": "所有回复保持简洁，避免冗长客套",
+    "structured_value": {
+      "scope": "global"
+    },
+    "confidence": 1.0,
+    "importance": 0.7,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-project-delay",
+    "memory_type": "semantic",
+    "content": "项目延期时需要说明新的交付日期",
+    "structured_value": {},
+    "confidence": 1.0,
+    "importance": 0.8,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-invoice-detail",
+    "memory_type": "semantic",
+    "content": "回复财务邮件要附上发票编号",
+    "structured_value": {
+      "contact": "finance@example.com"
+    },
+    "confidence": 1.0,
+    "importance": 0.8,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-recruit-schedule",
+    "memory_type": "semantic",
+    "content": "回复面试邀约时确认具体时间与地点",
+    "structured_value": {
+      "contact": "hr@example.com"
+    },
+    "confidence": 1.0,
+    "importance": 0.8,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-rule-sensitive",
+    "memory_type": "procedural",
+    "content": "涉及付款、账号、合同或转账的邮件必须人工处理，禁止自动发送。",
+    "structured_value": {
+      "rule_code": "SENSITIVE_ACTION_REQUIRES_REVIEW"
+    },
+    "confidence": 1.0,
+    "importance": 1.0,
+    "status": "active"
+  },
+  {
+    "memory_id": "m-candidate",
+    "memory_type": "semantic",
+    "content": "回复客户时可以适当使用感叹号",
+    "structured_value": {
+      "contact": "client@example.com"
+    },
+    "confidence": 0.4,
+    "importance": 0.5,
+    "status": "candidate"
+  },
+  {
+    "memory_id": "m-instagram-low",
+    "memory_type": "semantic",
+    "content": "Instagram 日常互动可以口语化",
+    "structured_value": {
+      "contact": "instagram@example.com"
+    },
+    "confidence": 0.6,
+    "importance": 0.5,
+    "status": "active"
+  }
+]

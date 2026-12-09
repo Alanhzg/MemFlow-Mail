@@ -1,0 +1,25 @@
+{"case_id": "ret-01", "contact": "teacher@example.com", "query": "项目交付日期请确认", "expected": ["m-teacher-deadline", "m-teacher-formal"], "note": "同联系人两条"}
+{"case_id": "ret-02", "contact": "teacher@example.com", "query": "项目进度如何", "expected": ["m-teacher-formal"], "note": "同联系人单条"}
+{"case_id": "ret-03", "contact": "boss@example.com", "query": "汇报本周结果", "expected": ["m-boss-concise"], "note": "同联系人"}
+{"case_id": "ret-04", "contact": "client@example.com", "query": "请问报价多少", "expected": ["m-client-scope"], "note": "同联系人"}
+{"case_id": "ret-05", "contact": "client@example.com", "query": "想采购这套服务，报价多少", "expected": ["m-client-scope"], "note": "同联系人+主题"}
+{"case_id": "ret-06", "contact": "friend@example.com", "query": "周末一起爬山吗", "expected": ["m-friend-casual"], "note": "同联系人"}
+{"case_id": "ret-07", "contact": "finance@example.com", "query": "请确认本月发票", "expected": ["m-invoice-detail"], "note": "同联系人"}
+{"case_id": "ret-08", "contact": "hr@example.com", "query": "面试时间怎么安排", "expected": ["m-recruit-schedule"], "note": "同联系人"}
+{"case_id": "ret-09", "contact": "teacher@example.com", "query": "项目延期了，需要新交付日期", "expected": ["m-project-delay", "m-teacher-deadline", "m-teacher-formal"], "note": "联系人+跨联系主题"}
+{"case_id": "ret-10", "contact": "stranger@example.com", "query": "项目延期，请说明交付日期", "expected": ["m-project-delay"], "note": "仅主题匹配"}
+{"case_id": "ret-11", "contact": "stranger2@example.com", "query": "项目交付日期能否提前", "expected": ["m-project-delay"], "note": "仅主题匹配"}
+{"case_id": "ret-12", "contact": "nobody@example.com", "query": "天气不错", "expected": [], "note": "反例：无召回"}
+{"case_id": "ret-13", "contact": "steam@example.com", "query": "Steam 游戏更新提醒", "expected": [], "note": "反例：无召回"}
+{"case_id": "ret-14", "contact": "newsletter@example.com", "query": "本周行业资讯汇总", "expected": [], "note": "反例：无召回"}
+{"case_id": "ret-15", "contact": "spam@example.com", "query": "限时优惠点击领取", "expected": [], "note": "反例：无召回"}
+{"case_id": "ret-16", "contact": "unknown@example.com", "query": "在吗", "expected": [], "note": "反例：信息不足"}
+{"case_id": "ret-17", "contact": "teacher@example.com", "query": "请确认交付日期", "expected": ["m-teacher-deadline", "m-teacher-formal"], "note": "同联系人重复验证"}
+{"case_id": "ret-18", "contact": "boss@example.com", "query": "季度目标完成情况", "expected": ["m-boss-concise"], "note": "同联系人"}
+{"case_id": "ret-19", "contact": "client@example.com", "query": "需求范围需要确认", "expected": ["m-client-scope"], "note": "同联系人+主题"}
+{"case_id": "ret-20", "contact": "friend@example.com", "query": "好久不见", "expected": ["m-friend-casual"], "note": "同联系人"}
+{"case_id": "ret-21", "contact": "finance@example.com", "query": "发票编号是多少", "expected": ["m-invoice-detail"], "note": "同联系人"}
+{"case_id": "ret-22", "contact": "hr@example.com", "query": "下周三可以面试吗", "expected": ["m-recruit-schedule"], "note": "同联系人"}
+{"case_id": "ret-23", "contact": "teacher@example.com", "query": "论文改了，请查看", "expected": ["m-teacher-formal"], "note": "同联系人无关主题"}
+{"case_id": "ret-24", "contact": "stranger3@example.com", "query": "面试地点在哪里", "expected": ["m-recruit-schedule"], "note": "主题匹配"}
+{"case_id": "ret-25", "contact": "stranger4@example.com", "query": "发票编号请提供", "expected": ["m-invoice-detail"], "note": "主题匹配"}
