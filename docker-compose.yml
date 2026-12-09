@@ -1,0 +1,15 @@
+# 本地链路追踪后端。仅在需要查看 trace 时启动：
+#   docker compose up -d jaeger
+# 然后在 .env 中设置 MEMFLOW_OTEL_ENABLED=true
+# 打开 http://localhost:16686 查看追踪。
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.62
+    container_name: memflow-jaeger
+    ports:
+      - "16686:16686"   # Jaeger UI
+      - "4317:4317"     # OTLP gRPC
+      - "4318:4318"     # OTLP HTTP
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    restart: unless-stopped

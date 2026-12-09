@@ -48,6 +48,7 @@ from app.providers import CalendarProviderError, MailProviderError
 from app.security import redact_sensitive
 from app.service import MailWorkflowService, RunConflictError
 from app.settings import Settings
+from app.telemetry import configure_tracing
 
 
 def _service(request: Request) -> MailWorkflowService:
@@ -85,6 +86,13 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        # 追踪默认关闭；关闭时不初始 exporter、不开网络连接
+        configure_tracing(
+            enabled=settings.otel_enabled,
+            endpoint=settings.otel_endpoint,
+            service_name=settings.otel_service_name,
+            sample_ratio=settings.otel_sample_ratio,
+        )
         application.state.workflow_service = MailWorkflowService(
             db_path or settings.db_path,
             credential_key_path=(

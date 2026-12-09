@@ -31,6 +31,7 @@ from app.schemas import ApprovalDecision
 from app.security import redact_sensitive
 from app.security_credentials import CredentialCipher
 from app.settings import DEFAULT_MEMORY_MIN_SCORE, Settings
+from app.telemetry import set_span_attribute, span
 
 QQProviderFactory = Callable[..., MailProvider]
 
@@ -481,9 +482,19 @@ class MailWorkflowService:
 
             resolved_thread_id = thread_id or f"thread-{uuid4().hex}"
             config = {"configurable": {"thread_id": resolved_thread_id}}
-            result = self.graph.invoke(
-                initial_state(email, thread_id=resolved_thread_id), config
-            )
+            # 机器处理段：span 在首次 interrupt 处结束，不含人工等待
+            with span("mail.run", **{
+                "mail.thread_id": resolved_thread_id,
+                "mail.account_id": account_id,
+                "mail.phase": "triage",
+            }):
+                result = self.graph.invoke(
+                    initial_state(email, thread_id=resolved_thread_id), config
+                )
+                set_span_attribute(
+                    "mail.classification", result.get("classification")
+                )
+                set_span_attribute("mail.risk_level", result.get("risk_level"))
             interrupts = result.get("__interrupt__", ())
             status = "pending_approval" if interrupts else "completed"
             self.repository.save_run(result, status)
@@ -633,7 +644,12 @@ class MailWorkflowService:
             raise ValueError("审批任务已经处理，不能重复恢复")
         config = {"configurable": {"thread_id": thread_id}}
         try:
-            result = self.graph.invoke(Command(resume=validated), config)
+            # 执行段：与 triage 段共用 trace_id，但不含人工等待时间
+            with span("mail.run", **{
+                "mail.thread_id": thread_id,
+                "mail.phase": "execute",
+            }):
+                result = self.graph.invoke(Command(resume=validated), config)
         except MailProviderError as exc:
             self.repository.release_approval(thread_id)
             account = self.repository.get_mail_account()

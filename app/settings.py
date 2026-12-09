@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     memory_min_score: float = Field(default=DEFAULT_MEMORY_MIN_SCORE, ge=0, le=2)
     timezone: str = DEFAULT_TIMEZONE
     cors_methods: str = "GET,POST,PATCH,DELETE"
+    # 链路追踪。默认关闭：未启用时不初始化 exporter、不开网络连接，
+    # 测试与普通运行没有额外开销。
+    otel_enabled: bool = False
+    otel_endpoint: str = "http://127.0.0.1:4317"
+    otel_service_name: str = "memflow-mail"
+    otel_sample_ratio: float = 1.0
+
     # 计价按每百万 Token 配置；默认 0 表示"未配置"，不臆造价格。
     deepseek_price_input_per_1m: float = 0
     deepseek_price_output_per_1m: float = 0

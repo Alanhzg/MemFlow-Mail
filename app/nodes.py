@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
+from contextlib import ExitStack
 from datetime import timedelta
 from typing import Any
 
@@ -19,15 +20,24 @@ from app.risk import has_high_risk_content
 from app.schemas import ApprovalDecision
 from app.state import MailAgentState
 from app.tasks import extract_email_tasks
+from app.telemetry import current_trace_id, set_span_attribute, span
 from app.tool_registry import build_action_plan, validate_action_plan
 
 logger = logging.getLogger(__name__)
 
 
 def _event(node: str, **details: Any) -> list[dict[str, Any]]:
-    """创建统一格式的节点轨迹事件。"""
+    """创建统一格式的节点轨迹事件。
 
-    return [{"node": node, "status": "completed", **details}]
+    追踪启用时会带上当前 ``trace_id``，使产品侧时间线（trace_events）与
+    工程侧追踪（OTel span）可通过同一 ID 对齐。关闭时为 ``None``，不影响结构。
+    """
+
+    event: dict[str, Any] = {"node": node, "status": "completed", **details}
+    trace_id = current_trace_id()
+    if trace_id is not None:
+        event["trace_id"] = trace_id
+    return [event]
 
 
 def parse_email(state: MailAgentState) -> dict[str, Any]:
@@ -238,11 +248,23 @@ def make_draft_reply(model: MockModel):
             try:
                 pieces: list[str] = []
                 metadata: dict[str, Any] = {}
-                for piece in model.draft_stream(
-                    email, memories, metadata_sink=metadata
-                ):
-                    pieces.append(piece)
-                    writer({"kind": "draft_delta", "value": piece})
+                # 用 ExitStack 管理 span：无论流式正常结束还是中途抛异常都会关闭，
+                # 手动 __enter__/__exit__ 在异常路径下会泄漏未结束的 span。
+                with ExitStack() as stack:
+                    stack.enter_context(
+                        span(
+                            "model.draft",
+                            **{
+                                "model.provider": getattr(model, "provider_name", "mock"),
+                                "model.stream": True,
+                            },
+                        )
+                    )
+                    for piece in model.draft_stream(
+                        email, memories, metadata_sink=metadata
+                    ):
+                        pieces.append(piece)
+                        writer({"kind": "draft_delta", "value": piece})
                 body = "".join(pieces).strip()
                 if not body:
                     raise ValueError("流式草稿为空")
@@ -267,8 +289,13 @@ def make_draft_reply(model: MockModel):
                 if writer is not None:
                     writer({"kind": "draft_reset"})
 
-        result = model.draft(email, memories)
-        usage = result.usage.model_dump() if result.usage is not None else None
+        with span("model.draft", **{"model.provider": getattr(model, "provider_name", "mock")}):
+            result = model.draft(email, memories)
+            usage = result.usage.model_dump() if result.usage is not None else None
+            if usage:
+                set_span_attribute("tokens.prompt", usage.get("prompt_tokens"))
+                set_span_attribute("tokens.completion", usage.get("completion_tokens"))
+                set_span_attribute("tokens.cached", usage.get("cached_tokens"))
         return {
             "draft": result.body,
             "draft_metadata": {

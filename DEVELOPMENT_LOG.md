@@ -980,3 +980,39 @@
 
 剩余 4 条误判均为推广内容（游戏赛季、产品推广、招聘广告）未识别为 IGNORE。根因是营销词表枚举不完备。不宜继续堆叠词表——更稳的做法是改为"无请求信号 + 无凭证 + 无安全信号 → IGNORE"的白名单判断，但这会影响全部基准数据，留待 S4 之后处理。
 
+## 2026-12-09：阶段5 S3 完成 —— OpenTelemetry 链路追踪
+
+- 新增 `app/telemetry.py`。核心约束是**默认关闭且关闭时零开销**：未启用时 `_tracer = None`，`span()` 直接 yield，不初始化 exporter、不开网络连接。
+- 与 `trace_events` 明确分工：前者面向用户（业务语义），后者面向开发者（技术时序），通过 `trace_id` 关联。启用时 `trace_events` 每条事件写入 `trace_id`，关闭时不写（不污染既有契约快照）。
+- span 层级：`mail.run`（triage / execute 两段）→ `mail.node.<name>` → `model.draft`。节点 span 由 `timing.with_timing` 顺带创建，`graph.py` 无需改动。
+- **审批等待与机器耗时分离**：`mail.run` 在 `review_action` 前结束，`resume` 后另起一段。若包成单个 span，duration 会包含人工审批时间，所有延迟数据作废。
+- 属性统一过 `redact_sensitive`；异常经 `record_exception` 记录后原样抛出，不改变既有错误处理。
+- 新增 `docker-compose.yml` 提供本地 Jaeger（16686 UI / 4317 OTLP gRPC）。
+- 新增 4 个配置项：`MEMFLOW_OTEL_ENABLED`（默认 false）、`_ENDPOINT`、`_SERVICE_NAME`、`_SAMPLE_RATIO`。
+
+### 实测
+
+| 验收条件 | 结果 |
+|---|---|
+| 关闭时不产生网络连接 | ✅ socket 监听确认（唯一连接来自 TestClient） |
+| 关闭时 trace_events 无 trace_id | ✅ 契约快照未变 |
+| DRAFT 路径节点 span | ✅ 10 个（9 完成 + review_action 在 interrupt 处收尾） |
+| IGNORE 路径无 model span | ✅ |
+| 属性脱敏 | ✅ `user@example.com` → `***@***` |
+| OTLP 实际导出 | ✅ 本地监听收到 82 字节 |
+
+### 实现中修正的两处问题
+
+- 流式分支最初用 `span().__enter__()/__exit__()` 手动管理，异常路径会泄漏未结束的 span；改用 `ExitStack`。
+- 测试最初假设「所有节点共享同一 trace_id」，实测发现节点 span 是兄弟关系、各自独立。已修正断言并在文档说明：要串起整次运行需在 `mail.run` 上取。
+
+### 验证
+
+- 新增 `tests/test_telemetry.py` 11 项，覆盖关闭态零开销、异常透传、span 命名与层级、脱敏、trace_id 写入与省略、两条路径的 span 差异。
+- `scripts/verify.ps1`：ruff 通过，**263 项 pytest 全绿**，typecheck 与生产构建通过。
+- 说明文档 `docs/benchmarks/tracing_v1.0.md`。
+
+### 遗留
+
+未接 FastAPI/httpx 自动埋点（会加重关闭态启动依赖），也未验证开启态的性能回归（需 Jaeger 运行，本机 Docker 未启动）。
+

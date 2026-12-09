@@ -15,6 +15,8 @@ from functools import wraps
 from time import perf_counter
 from typing import Any
 
+from app.telemetry import set_span_attribute, span
+
 # trace_events 用 operator.add 累积，节点通常返回 `{"trace_events": [一条事件]}`。
 # 计时结果必须合并进节点自己产出的那条事件，否则轨迹页会出现只有耗时的空节点。
 TRACE_KEY = "trace_events"
@@ -39,15 +41,20 @@ def _attach_elapsed(result: Any, node: str, elapsed_ms: float) -> Any:
 
 
 def with_timing(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """包裹图节点，把执行耗时（毫秒）写入其返回的 `trace_events`。"""
+    """包裹图节点：记录耗时，并为其创建 `mail.node.<name>` span。
+
+    追踪关闭时 span 退化为空上下文，不产生任何开销，因此无需在调用处判断。
+    """
 
     node_name = getattr(fn, "__name__", "node")
 
     @wraps(fn)
     def wrapper(state: Any, *args: Any, **kwargs: Any) -> Any:
-        started = perf_counter()
-        result = fn(state, *args, **kwargs)
-        elapsed_ms = (perf_counter() - started) * 1000
-        return _attach_elapsed(result, node_name, elapsed_ms)
+        with span(f"mail.node.{node_name}"):
+            started = perf_counter()
+            result = fn(state, *args, **kwargs)
+            elapsed_ms = (perf_counter() - started) * 1000
+            set_span_attribute("node.elapsed_ms", round(elapsed_ms, 3))
+            return _attach_elapsed(result, node_name, elapsed_ms)
 
     return wrapper

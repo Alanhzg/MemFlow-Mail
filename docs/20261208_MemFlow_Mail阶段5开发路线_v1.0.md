@@ -52,13 +52,27 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 | S1 延迟与 Token 基线 | ✅ 完成 | 2026-12-08 17:25 | `bbcbc3d` |
 | S1+ 流式输出（原计划外） | ✅ 完成 | 2026-12-08 18:20 | `7775803`、`ab369a7` |
 | S2 评测集扩容 | ✅ 完成 | 2026-12-09 13:40 | `dbaba3b` |
-| S3 OpenTelemetry | ⬜ 未开始 | — | — |
+| S3 OpenTelemetry | ✅ 完成 | 2026-12-09 14:55 | `待回填` |
 | S4 MCP 接入 | ⬜ 未开始 | — | — |
 | S5 效果复测 | ⬜ 未开始 | — | — |
 
 ### **2.2 已完成的开发记录**
 
 按时间倒序。每条都注明**做了什么**、**完成时间**与**可验证的结果**。
+
+#### 2026-12-09 14:55 · S3 OpenTelemetry 链路追踪
+
+- **做了什么**：
+  - 新增 `app/telemetry.py`，默认关闭；关闭时 `_tracer = None`，不初始化 exporter、不开网络连接。
+  - span 层级 `mail.run`（triage/execute 两段）→ `mail.node.<name>` → `model.draft`。
+  - `trace_events` 启用时写入 `trace_id`，关闭时不写。
+  - `docker-compose.yml` 提供本地 Jaeger。
+  - 4 个配置项，`MEMFLOW_OTEL_ENABLED` 默认 false。
+- **结果**：11 项测试全绿；OTLP 导出实测（本地监听收到 82 字节）；
+  DRAFT 路径 10 个节点 span、IGNORE 无 model span。
+- **关键设计**：`mail.run` 在 `review_action` 前结束，`resume` 后另起一段——
+  否则 duration 会包含人工审批时间，延迟数据全部作废。
+- **修正**：流式分支原用 `__enter__/__exit__` 手动管理 span，异常路径会泄漏，改用 `ExitStack`。
 
 #### 2026-12-09 13:40 · S2 评测集扩容
 
@@ -411,7 +425,7 @@ def test_external_write_without_approval_is_rejected():
 |---|---|---|---|
 | M1（S1 完成） | 拿到 p95 与 Token/封，既有测试全绿 | ✅ **2026-12-08 17:25 通过**（227 项全绿） | 不进入 S2 |
 | M2（S2 完成） | 数据集达标、留出集冻结、标注局限已声明 | ✅ **2026-12-09 通过**（kappa 因单标注者未计算，已声明） | 不进入 S4 |
-| M3（S3 完成） | 关闭态零开销、开启态 span 结构正确 | ⬜ 未开始 | 可先做 S4，S3 挂起 |
+| M3（S3 完成） | 关闭态零开销、开启态 span 结构正确 | ✅ **2026-12-09 通过**（11 项测试 + OTLP 实测导出） | 可先做 S4，S3 挂起 |
 | M4（S4 完成） | 审批强制反向验证通过、8 项幂等测试全绿 | ⬜ 未开始 | 不进入 S5 |
 | M5（S5 完成） | 对照表全部填满、README 与简历数字一致 | ⬜ 未开始 | 不对外投递 |
 

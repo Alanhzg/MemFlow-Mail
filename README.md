@@ -256,6 +256,9 @@ MEMFLOW_DEEPSEEK_MODEL=deepseek-flash
 | `MEMFLOW_DEEPSEEK_PRICE_OUTPUT_PER_1M` | `0` | 输出 Token 单价（元/百万），0 表示未配置 |
 | `MEMFLOW_MEMORY_MIN_SCORE` | `1.25` | 强相关记忆最低分 |
 | `MEMFLOW_TIMEZONE` | `Asia/Shanghai` | 待办与日程的时间解析基准 |
+| `MEMFLOW_OTEL_ENABLED` | `false` | 是否启用链路追踪（默认关闭，关闭时零开销） |
+| `MEMFLOW_OTEL_ENDPOINT` | `http://127.0.0.1:4317` | OTLP gRPC 导出地址 |
+| `MEMFLOW_OTEL_SAMPLE_RATIO` | `1.0` | 采样率 |
 | `MEMFLOW_CORS_METHODS` | `GET,POST,PATCH,DELETE` | 允许跨域的 HTTP 方法 |
 | `MEMFLOW_CORS_ORIGINS` | 本地 5173 地址 | 允许的前端来源 |
 
