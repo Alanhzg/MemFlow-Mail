@@ -52,7 +52,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 | S1 延迟与 Token 基线 | ✅ 完成 | 2026-12-08 17:25 | `bbcbc3d` |
 | S1+ 流式输出（原计划外） | ✅ 完成 | 2026-12-08 18:20 | `7775803`、`ab369a7` |
 | S2 评测集扩容 | ✅ 完成 | 2026-12-09 13:40 | `dbaba3b` |
-| S3 OpenTelemetry | ✅ 完成 | 2026-12-09 14:55 | `待回填` |
+| S3 OpenTelemetry | ✅ 完成 | 2026-12-09 14:55 | `976cc4a` |
 | S4 MCP 接入 | ⬜ 未开始 | — | — |
 | S5 效果复测 | ⬜ 未开始 | — | — |
 
