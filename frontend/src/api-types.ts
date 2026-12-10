@@ -488,6 +488,8 @@ export interface components {
             action: string;
             /** Detected Tasks */
             detected_tasks?: components["schemas"]["DetectedTaskResponse"][];
+            /** Draft Citations */
+            draft_citations?: components["schemas"]["CitationResponse"][];
             /** Draft Warning */
             draft_warning?: string | null;
             /** Memory Evidence */
@@ -669,6 +671,35 @@ export interface components {
             /** Event Id */
             event_id?: string | null;
         };
+        /**
+         * CitationResponse
+         * @description 草稿的一条依据。
+         *
+         *     ``used=False`` 有两种含义，由 ``reason`` 区分：
+         *     模型声明用了但检索结果里没有（引用失效），或文档已提供但正文未体现。
+         */
+        CitationResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "memory" | "document";
+            /** Reason */
+            reason?: string | null;
+            /** Snippet */
+            snippet?: string | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Used
+             * @default true
+             */
+            used: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /** DetectedTaskResponse */
         DetectedTaskResponse: {
             /** Due At */
@@ -693,6 +724,8 @@ export interface components {
         DraftMetadataResponse: {
             /** Applied Memory Ids */
             applied_memory_ids?: string[];
+            /** Citations */
+            citations?: components["schemas"]["CitationResponse"][];
             /** Provider */
             provider?: string | null;
             usage?: components["schemas"]["TokenUsageResponse"] | null;

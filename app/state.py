@@ -21,6 +21,7 @@ class MailAgentState(TypedDict, total=False):
     detected_tasks: list[dict[str, Any]]
     plan: dict[str, Any]
     retrieved_memories: list[dict[str, Any]]
+    retrieved_documents: list[dict[str, Any]]
     applied_rules: list[dict[str, Any]]
     draft: str
     draft_metadata: dict[str, Any]

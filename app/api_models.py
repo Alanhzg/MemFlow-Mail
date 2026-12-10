@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -233,6 +233,23 @@ class TokenUsageResponse(BaseModel):
     cached_tokens: int | None = None
 
 
+class CitationResponse(BaseModel):
+    """草稿的一条依据。
+
+    ``used=False`` 有两种含义，由 ``reason`` 区分：
+    模型声明用了但检索结果里没有（引用失效），或文档已提供但正文未体现。
+    """
+
+    model_config = _OPEN
+
+    kind: Literal["memory", "document"]
+    id: str
+    title: str | None = None
+    snippet: str | None = None
+    used: bool = True
+    reason: str | None = None
+
+
 class DraftMetadataResponse(BaseModel):
     """草稿来源信息；usage 为 null 表示未调用模型（本地模板回退）。"""
 
@@ -242,6 +259,7 @@ class DraftMetadataResponse(BaseModel):
     warning: str | None = None
     applied_memory_ids: list[str] = Field(default_factory=list)
     usage: TokenUsageResponse | None = None
+    citations: list[CitationResponse] = Field(default_factory=list)
 
 
 class MailAgentStateResponse(BaseModel):
@@ -324,6 +342,7 @@ class ApprovalRequestResponse(BaseModel):
     priority_reasons: list[PriorityReasonResponse] = Field(default_factory=list)
     plan: ActionPlanResponse | None = None
     draft_warning: str | None = None
+    draft_citations: list[CitationResponse] = Field(default_factory=list)
 
 
 class ApprovalTaskResponse(BaseModel):

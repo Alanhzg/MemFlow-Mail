@@ -29,6 +29,7 @@ def test_complete_draft_flow_has_full_ordered_trace():
         "plan_actions",
         "retrieve_memory",
         "apply_memory_rules",
+        "retrieve_documents",
         "assess_priority",
         "suggest_calendar",
         "draft_reply",

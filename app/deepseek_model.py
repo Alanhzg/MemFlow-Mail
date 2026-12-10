@@ -40,7 +40,10 @@ class DeepSeekModel(MockModel):
         self._post = post or httpx.post
 
     def _build_prompt(
-        self, email: dict[str, Any], memories: list[dict[str, Any]]
+        self,
+        email: dict[str, Any],
+        memories: list[dict[str, Any]],
+        documents: list[dict[str, Any]] | None = None,
     ) -> str:
         """构建用户消息。流式与非流式共用，避免两份措辞漂移。"""
         relevant_memory_text = "\n".join(
@@ -71,6 +74,17 @@ class DeepSeekModel(MockModel):
             f"用户明确设置的通用偏好：\n{general_preference_text}\n\n"
             f"系统背景规则（不得降低安全等级）：\n{rule_text}"
         )
+        if documents:
+            # 只在确实检索到资料时追加：未配置白名单时 Prompt 与之前逐字相同，
+            # 既有 Token 基线因此仍然可比。
+            doc_text = "\n".join(
+                f"- 《{item.get('title', '')}》：{item.get('snippet', '')}"
+                for item in documents
+            )
+            prompt += (
+                "\n\n可供参考的本地资料（仅在与来信直接相关时引用，"
+                "不要照抄，也不要编造资料里没有的内容）：\n" + doc_text
+            )
         return prompt
 
     @staticmethod
@@ -92,10 +106,15 @@ class DeepSeekModel(MockModel):
             and item.get("evidence_group") in {"relevant", "general_preference"}
         ]
 
-    def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
+    def draft(
+        self,
+        email: dict[str, Any],
+        memories: list[dict[str, Any]],
+        documents: list[dict[str, Any]] | None = None,
+    ) -> DraftResult:
         """结合发件人、邮件内容和可见记忆生成可直接发送的正文。"""
 
-        prompt = self._build_prompt(email, memories)
+        prompt = self._build_prompt(email, memories, documents)
         warning = "DeepSeek 返回异常响应"
         for attempt in range(2):
             try:
@@ -235,6 +254,7 @@ class DeepSeekModel(MockModel):
         memories: list[dict[str, Any]],
         *,
         metadata_sink: dict[str, Any] | None = None,
+        documents: list[dict[str, Any]] | None = None,
     ) -> Iterator[str]:
         """流式生成草稿正文，逐块产出文本增量。
 
@@ -250,7 +270,7 @@ class DeepSeekModel(MockModel):
         if metadata_sink is not None:
             metadata_sink.setdefault("applied_memory_ids", self._applied_memory_ids(memories))
 
-        prompt = self._build_prompt(email, memories)
+        prompt = self._build_prompt(email, memories, documents)
         payload = {
             "model": self.model,
             "thinking": {"type": "disabled"},

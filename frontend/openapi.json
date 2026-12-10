@@ -398,6 +398,13 @@
             "title": "Detected Tasks",
             "type": "array"
           },
+          "draft_citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationResponse"
+            },
+            "title": "Draft Citations",
+            "type": "array"
+          },
           "draft_warning": {
             "anyOf": [
               {
@@ -856,6 +863,68 @@
         "title": "CalendarProposalRequest",
         "type": "object"
       },
+      "CitationResponse": {
+        "additionalProperties": true,
+        "description": "草稿的一条依据。\n\n``used=False`` 有两种含义，由 ``reason`` 区分：\n模型声明用了但检索结果里没有（引用失效），或文档已提供但正文未体现。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "memory",
+              "document"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "used": {
+            "default": true,
+            "title": "Used",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "CitationResponse",
+        "type": "object"
+      },
       "DetectedTaskResponse": {
         "additionalProperties": true,
         "properties": {
@@ -916,6 +985,13 @@
               "type": "string"
             },
             "title": "Applied Memory Ids",
+            "type": "array"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationResponse"
+            },
+            "title": "Citations",
             "type": "array"
           },
           "provider": {

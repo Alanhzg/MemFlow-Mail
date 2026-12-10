@@ -31,6 +31,16 @@
           "applied_memory_ids": [
             "str"
           ],
+          "citations": [
+            {
+              "id": "str",
+              "kind": "str",
+              "reason": "str",
+              "snippet": "str",
+              "title": "str",
+              "used": "bool"
+            }
+          ],
           "provider": "str",
           "streamed": "bool",
           "usage": "null",
@@ -78,6 +88,7 @@
             "label": "str"
           }
         ],
+        "retrieved_documents": "list<empty>",
         "retrieved_memories": [
           {
             "account_id": "str",
@@ -197,6 +208,16 @@
               "status": "str",
               "task_id": "str",
               "title": "str"
+            }
+          ],
+          "draft_citations": [
+            {
+              "id": "str",
+              "kind": "str",
+              "reason": "str",
+              "snippet": "str",
+              "title": "str",
+              "used": "bool"
             }
           ],
           "draft_warning": "null",
@@ -646,6 +667,16 @@
           "applied_memory_ids": [
             "str"
           ],
+          "citations": [
+            {
+              "id": "str",
+              "kind": "str",
+              "reason": "str",
+              "snippet": "str",
+              "title": "str",
+              "used": "bool"
+            }
+          ],
           "provider": "str",
           "streamed": "bool",
           "usage": "null",
@@ -686,6 +717,7 @@
             "label": "str"
           }
         ],
+        "retrieved_documents": "list<empty>",
         "retrieved_memories": [
           {
             "account_id": "str",
@@ -1062,6 +1094,16 @@
           "applied_memory_ids": [
             "str"
           ],
+          "citations": [
+            {
+              "id": "str",
+              "kind": "str",
+              "reason": "str",
+              "snippet": "str",
+              "title": "str",
+              "used": "bool"
+            }
+          ],
           "provider": "str",
           "streamed": "bool",
           "usage": "null",
@@ -1102,6 +1144,7 @@
             "label": "str"
           }
         ],
+        "retrieved_documents": "list<empty>",
         "retrieved_memories": [
           {
             "account_id": "str",

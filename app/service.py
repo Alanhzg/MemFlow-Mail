@@ -15,6 +15,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
 from app.graph import build_graph
+from app.local_docs import build_doc_store
 from app.mock_data import MOCK_MEMORIES, initial_state
 from app.mock_model import MockModel
 from app.persistence import SQLiteRepository
@@ -82,6 +83,11 @@ class MailWorkflowService:
         )
         self._start_lock = Lock()
         self._seed_demo_memory()
+        # 白名单为空时 store.enabled 为 False，检索节点直接返回空结果，
+        # 图结构与既有行为都不受影响。
+        self.doc_store = build_doc_store(
+            self.settings.doc_roots, max_results=self.settings.doc_max_results
+        )
 
         os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
         self._checkpoint_connection = sqlite3.connect(
@@ -123,6 +129,7 @@ class MailWorkflowService:
             provider=self.provider,
             memory_reader=self.retrieve_memories,
             memory_writer=self.repository.create_candidate_memory,
+            doc_store=self.doc_store,
         )
 
     def _seed_demo_memory(self) -> None:

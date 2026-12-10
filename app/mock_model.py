@@ -236,7 +236,12 @@ class MockModel:
             reason="邮件包含需要回复的请求",
         )
 
-    def draft(self, email: dict[str, Any], memories: list[dict[str, Any]]) -> DraftResult:
+    def draft(
+        self,
+        email: dict[str, Any],
+        memories: list[dict[str, Any]],
+        documents: list[dict[str, Any]] | None = None,
+    ) -> DraftResult:
         usable_memories = [
             memory
             for memory in memories
@@ -305,6 +310,7 @@ class MockModel:
         memories: list[dict[str, Any]],
         *,
         metadata_sink: dict[str, Any] | None = None,
+        documents: list[dict[str, Any]] | None = None,
     ):
         """按句切分输出，模拟真实模型的增量流。
 

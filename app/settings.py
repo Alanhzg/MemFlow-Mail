@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     otel_service_name: str = "memflow-mail"
     otel_sample_ratio: float = 1.0
 
+    # 本地文档白名单（逗号分隔的绝对或相对目录）。
+    # 为空表示关闭文档检索：模型不会拿到任何外部资料，主链路行为不变。
+    doc_roots: str = ""
+    doc_max_results: int = 3
+
     # 计价按每百万 Token 配置；默认 0 表示"未配置"，不臆造价格。
     deepseek_price_input_per_1m: float = 0
     deepseek_price_output_per_1m: float = 0

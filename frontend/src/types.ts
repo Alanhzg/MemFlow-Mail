@@ -133,6 +133,16 @@ export interface TokenUsage {
   cached_tokens?: number | null;
 }
 
+/** 草稿的一条依据；used=false 表示模型声明用了但找不到，或文档未体现在正文。 */
+export interface DraftCitation {
+  kind: "memory" | "document";
+  id: string;
+  title?: string | null;
+  snippet?: string | null;
+  used: boolean;
+  reason?: string | null;
+}
+
 export interface AgentState {
   thread_id: string;
   classification?: "IGNORE" | "NOTIFY" | "DRAFT" | "ESCALATE";
@@ -145,6 +155,7 @@ export interface AgentState {
     warning?: string | null;
     applied_memory_ids?: string[];
     usage?: TokenUsage | null;
+    citations?: DraftCitation[];
   } | null;
   execution_result?: {
     executed: boolean;
@@ -196,6 +207,7 @@ export interface ApprovalTask {
     };
     used_memories: string[];
     draft_warning?: string | null;
+    draft_citations?: DraftCitation[];
     memory_evidence?: Array<{
       memory_id: string;
       memory_type: string;

@@ -15,6 +15,11 @@ function eventDescription(event: TraceEvent) {
   if (event.node === "assess_priority") return `评估为${priorityLabel(String(event.priority ?? "normal"))}`;
   if (event.node === "retrieve_memory") return `找到 ${Array.isArray(event.memory_ids) ? event.memory_ids.length : 0} 条相关记忆`;
   if (event.node === "apply_memory_rules") return event.elevated ? "安全规则已提高风险等级" : "未触发额外风险提升";
+  if (event.node === "retrieve_documents") {
+    if (event.error) return `资料检索失败（${String(event.error)}），本轮按无资料处理`;
+    const docCount = Number(event.count ?? 0);
+    return docCount > 0 ? `找到 ${docCount} 份可参考的本地资料` : "未找到可参考的本地资料";
+  }
   if (event.node === "suggest_calendar") return event.detected ? "识别到明确时间的日程建议" : "未识别到需要创建的日程";
   if (event.node === "draft_reply") {
     if (event.warning) return String(event.warning);

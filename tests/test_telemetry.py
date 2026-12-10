@@ -120,8 +120,9 @@ def test_workflow_emits_node_spans(tmp_path):
 
     names = [item.name for item in exporter.get_finished_spans()]
     node_spans = [name for name in names if name.startswith("mail.node.")]
-    # DRAFT 路径：9 个节点完成 + review_action 在 interrupt 处收尾
-    assert len(node_spans) == 10
+    # DRAFT 路径：10 个节点完成 + review_action 在 interrupt 处收尾
+    # 其中 retrieve_documents 在未配置文档白名单时是空操作
+    assert len(node_spans) == 11
     assert "mail.node.parse_email" in node_spans
     assert "mail.node.draft_reply" in node_spans
     assert "mail.node.review_action" in node_spans

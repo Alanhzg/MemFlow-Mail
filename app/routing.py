@@ -35,3 +35,9 @@ def route_after_memory_rules(state: MailAgentState) -> str:
         raise ValueError(
             f"Unsupported post-memory classification: {classification!r}"
         ) from exc
+
+
+def route_to_documents(state: MailAgentState) -> str:
+    """只有 DRAFT 需要外部资料；其余分类不进检索节点，保持原路径。"""
+
+    return "retrieve_documents" if state.get("classification") == "DRAFT" else "assess_priority"

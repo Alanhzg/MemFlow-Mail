@@ -24,6 +24,9 @@ export default function ApprovalList({ tasks, busy, onDecide }: { tasks: Approva
   const priorityReasons = task.request.priority_reasons ?? [];
   const plan = task.request.plan;
   const originalEmail = task.request.original_email;
+  const citations = task.request.draft_citations ?? [];
+  const usedCitations = citations.filter((item) => item.used);
+  const unusedCitations = citations.filter((item) => !item.used);
 
   return <section className="approval-workspace">
     <aside className="approval-queue">
@@ -53,6 +56,28 @@ export default function ApprovalList({ tasks, busy, onDecide }: { tasks: Approva
       <section className="draft-editor">
         <div className="editor-heading"><h3><Icon name="mail" />{isSend ? "回复草稿" : "人工回复内容"}</h3><span>{draft.length} 字</span></div>
         <textarea data-testid="approval-draft" rows={9} value={draft} onChange={(event) => setDrafts({ ...drafts, [task.thread_id]: event.target.value })} placeholder={isSend ? "检查并修改模型生成的回复" : "系统不会为高风险邮件自动生成草稿。如需回复，请在这里亲自填写完整正文。"} />
+      </section>
+
+      <section className="draft-citations" data-testid="draft-citations">
+        <h3><Icon name="trace" />本稿依据 <span>{usedCitations.length}</span></h3>
+        {citations.length === 0 && <p className="citations-empty">本稿未引用记忆，也未使用本地资料。</p>}
+        {usedCitations.length > 0 && <ul>
+          {usedCitations.map((item) => <li key={item.kind + item.id}>
+            <Badge tone={item.kind === "document" ? "warning" : "info"}>{item.kind === "document" ? "资料" : "记忆"}</Badge>
+            <span>{item.snippet ?? item.title ?? item.id}</span>
+            <small>{item.reason}</small>
+          </li>)}
+        </ul>}
+        {unusedCitations.length > 0 && <details className="citations-unused">
+          <summary>未体现在正文的依据 <span>{unusedCitations.length}</span></summary>
+          <ul>
+            {unusedCitations.map((item) => <li key={item.kind + item.id}>
+              <Badge tone="warning">{item.kind === "document" ? "资料" : "记忆"}</Badge>
+              <span>{item.snippet ?? item.title ?? item.id}</span>
+              <small>{item.reason}</small>
+            </li>)}
+          </ul>
+        </details>}
       </section>
 
       {plan && <section className="plan-stepper"><h3><Icon name="trace" />处理计划</h3><div>{plan.steps.map((step, index) => <div className="plan-step" key={step.order}><span>{index < Math.max(0, plan.steps.length - 2) ? <Icon name="check" /> : step.order}</span><strong>{step.tool_label}</strong><small>{step.requires_approval ? "需人工批准" : step.action}</small></div>)}</div></section>}

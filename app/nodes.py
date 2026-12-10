@@ -12,6 +12,8 @@ from typing import Any
 from langgraph.types import interrupt
 
 from app.chinese_datetime import base_datetime, local_timezone, parse_datetime_in_text
+from app.citations import build_citations
+from app.local_docs import LocalDocStore
 from app.mock_data import MOCK_MEMORIES
 from app.mock_model import MockModel
 from app.priority import assess_email_priority
@@ -102,6 +104,53 @@ def assess_priority(state: MailAgentState) -> dict[str, Any]:
             reason_codes=[item["code"] for item in result["priority_reasons"]],
         ),
     }
+
+
+def make_retrieve_documents(store: LocalDocStore | None = None):
+    """创建本地文档检索节点。
+
+    白名单未配置时直接返回空结果，图结构不变、主链路行为不变。
+    邮件正文与标题一起作为查询：正文往往包含具体事项，标题包含主题。
+    """
+
+    def retrieve_documents(state: MailAgentState) -> dict[str, Any]:
+        if store is None or not store.enabled:
+            return {"retrieved_documents": []}
+        email = state.get("email", {})
+        query = " ".join(
+            part
+            for part in (
+                email.get("subject", ""),
+                (email.get("body") or "")[:500],
+            )
+            if part
+        )
+        try:
+            hits = store.search(query)
+        except Exception as exc:  # 检索失败不应拖垮整条草稿链路
+            logger.warning("doc search failed: %s", type(exc).__name__)
+            return {
+                "retrieved_documents": [],
+                "trace_events": _event(
+                    "retrieve_documents", count=0, error=type(exc).__name__
+                ),
+            }
+        documents = [
+            {
+                "path": hit.path,
+                "title": hit.title,
+                "snippet": hit.snippet,
+                "score": hit.score,
+                "terms": hit.terms,
+            }
+            for hit in hits
+        ]
+        return {
+            "retrieved_documents": documents,
+            "trace_events": _event("retrieve_documents", count=len(documents)),
+        }
+
+    return retrieve_documents
 
 
 def make_retrieve_memory(
@@ -243,6 +292,7 @@ def make_draft_reply(model: MockModel):
         writer = _stream_writer_or_none()
         email = state["email"]
         memories = state.get("retrieved_memories", [])
+        documents = state.get("retrieved_documents", [])
 
         if writer is not None and hasattr(model, "draft_stream"):
             try:
@@ -261,7 +311,10 @@ def make_draft_reply(model: MockModel):
                         )
                     )
                     for piece in model.draft_stream(
-                        email, memories, metadata_sink=metadata
+                        email,
+                        memories,
+                        metadata_sink=metadata,
+                        documents=documents,
                     ):
                         pieces.append(piece)
                         writer({"kind": "draft_delta", "value": piece})
@@ -272,6 +325,12 @@ def make_draft_reply(model: MockModel):
                 provider = getattr(model, "provider_name", "mock")
                 applied = list(metadata.get("applied_memory_ids") or [])
                 usage = metadata.get("usage")
+                citations = build_citations(
+                    memories=memories,
+                    applied_memory_ids=applied,
+                    documents=documents,
+                    draft=body,
+                )
                 writer({"kind": "draft_done", "value": body})
                 return {
                     "draft": body,
@@ -280,6 +339,7 @@ def make_draft_reply(model: MockModel):
                         "warning": None,
                         "applied_memory_ids": applied,
                         "usage": usage,
+                        "citations": citations,
                         "streamed": True,
                     },
                     "trace_events": _event("draft_reply", provider=provider, streamed=True),
@@ -290,12 +350,18 @@ def make_draft_reply(model: MockModel):
                     writer({"kind": "draft_reset"})
 
         with span("model.draft", **{"model.provider": getattr(model, "provider_name", "mock")}):
-            result = model.draft(email, memories)
+            result = model.draft(email, memories, documents)
             usage = result.usage.model_dump() if result.usage is not None else None
             if usage:
                 set_span_attribute("tokens.prompt", usage.get("prompt_tokens"))
                 set_span_attribute("tokens.completion", usage.get("completion_tokens"))
                 set_span_attribute("tokens.cached", usage.get("cached_tokens"))
+        citations = build_citations(
+            memories=memories,
+            applied_memory_ids=result.applied_memory_ids,
+            documents=documents,
+            draft=result.body,
+        )
         return {
             "draft": result.body,
             "draft_metadata": {
@@ -303,6 +369,7 @@ def make_draft_reply(model: MockModel):
                 "warning": result.warning,
                 "applied_memory_ids": result.applied_memory_ids,
                 "usage": usage,
+                "citations": citations,
                 "streamed": False,
             },
             "trace_events": _event(
@@ -377,6 +444,7 @@ def review_action(state: MailAgentState) -> dict[str, Any]:
         "priority_reasons": state.get("priority_reasons", []),
         "plan": state.get("plan", {}),
         "draft_warning": state.get("draft_metadata", {}).get("warning"),
+        "draft_citations": state.get("draft_metadata", {}).get("citations", []),
     }
     raw_decision = interrupt(request)
     decision = ApprovalDecision.model_validate(raw_decision)

@@ -6,6 +6,7 @@ from typing import Any
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
+from app.local_docs import LocalDocStore
 from app.mock_model import MockModel
 from app.nodes import (
     apply_memory_rules,
@@ -13,6 +14,7 @@ from app.nodes import (
     extract_tasks,
     make_draft_reply,
     make_execute_mock_action,
+    make_retrieve_documents,
     make_retrieve_memory,
     make_triage_email,
     make_update_memory,
@@ -22,7 +24,11 @@ from app.nodes import (
     suggest_calendar,
 )
 from app.providers.mail import MailProvider
-from app.routing import route_after_memory_rules, route_after_triage
+from app.routing import (
+    route_after_memory_rules,
+    route_after_triage,
+    route_to_documents,
+)
 from app.state import MailAgentState
 from app.timing import with_timing
 
@@ -36,6 +42,7 @@ def build_graph(
     ]
     | None = None,
     memory_writer: Callable[[dict[str, Any]], None] | None = None,
+    doc_store: LocalDocStore | None = None,
 ):
     """构建支持内存或 SQLite 检查点的邮件处理图。"""
 
@@ -48,6 +55,9 @@ def build_graph(
     builder.add_node("extract_tasks", with_timing(extract_tasks))
     builder.add_node("plan_actions", with_timing(plan_actions))
     builder.add_node("retrieve_memory", with_timing(make_retrieve_memory(memory_reader)))
+    builder.add_node(
+        "retrieve_documents", with_timing(make_retrieve_documents(doc_store))
+    )
     builder.add_node("apply_memory_rules", with_timing(apply_memory_rules))
     builder.add_node("assess_priority", with_timing(assess_priority))
     builder.add_node("suggest_calendar", with_timing(suggest_calendar))
@@ -69,7 +79,15 @@ def build_graph(
         },
     )
     builder.add_edge("retrieve_memory", "apply_memory_rules")
-    builder.add_edge("apply_memory_rules", "assess_priority")
+    builder.add_conditional_edges(
+        "apply_memory_rules",
+        route_to_documents,
+        {
+            "retrieve_documents": "retrieve_documents",
+            "assess_priority": "assess_priority",
+        },
+    )
+    builder.add_edge("retrieve_documents", "assess_priority")
     builder.add_conditional_edges(
         "assess_priority",
         route_after_memory_rules,

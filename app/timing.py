@@ -15,7 +15,7 @@ from functools import wraps
 from time import perf_counter
 from typing import Any
 
-from app.telemetry import set_span_attribute, span
+from app.telemetry import current_trace_id, set_span_attribute, span
 
 # trace_events 用 operator.add 累积，节点通常返回 `{"trace_events": [一条事件]}`。
 # 计时结果必须合并进节点自己产出的那条事件，否则轨迹页会出现只有耗时的空节点。
@@ -32,12 +32,17 @@ def _attach_elapsed(result: Any, node: str, elapsed_ms: float) -> Any:
         events[-1]["elapsed_ms"] = round(elapsed_ms, 3)
         return result
     # 节点未产出事件时补一条，保证耗时可见。
-    return {
-        **result,
-        TRACE_KEY: [
-            {"node": node, "status": "completed", "elapsed_ms": round(elapsed_ms, 3)}
-        ],
+    # trace_id 与 _event() 保持一致：启用追踪时补上，否则整条轨迹里会混有
+    # 缺少 trace_id 的事件，按 trace 关联时出现空洞。
+    event: dict[str, Any] = {
+        "node": node,
+        "status": "completed",
+        "elapsed_ms": round(elapsed_ms, 3),
     }
+    event_trace_id = current_trace_id()
+    if event_trace_id is not None:
+        event["trace_id"] = event_trace_id
+    return {**result, TRACE_KEY: [event]}
 
 
 def with_timing(fn: Callable[..., Any]) -> Callable[..., Any]:

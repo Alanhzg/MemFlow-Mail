@@ -51,6 +51,7 @@ const nodeLabels: Record<string, string> = {
   revise_plan: "修订处理计划",
   assess_priority: "评估邮件优先级",
   retrieve_memory: "查找相关记忆",
+  retrieve_documents: "查找本地资料",
   apply_memory_rules: "应用安全规则",
   suggest_calendar: "识别日程建议",
   draft_reply: "生成回复草稿",
