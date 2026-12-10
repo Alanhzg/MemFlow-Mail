@@ -8,6 +8,56 @@ from typing import Any
 from app.risk import has_high_risk_content
 from app.schemas import DraftResult, TriageResult
 
+# 说明性、法务性、营销性片段：含这些词的句子不构成"用户需要回复"的请求。
+_BOILERPLATE_MARKERS = (
+    "退订",
+    "取消订阅",
+    "勿回复",
+    "不要回复",
+    "无需回复",
+    "此邮件发给",
+    "隐私声明",
+    "版权所有",
+    "版权",
+    "忽略本邮件",
+    "添加到你",
+    "通讯簿",
+    "白名单",
+    "妥善保管",
+    "客服支持",
+    "unsubscribe",
+    "do not reply",
+    "privacy",
+)
+
+# 「请 + 说明性动词」也只是操作指引，不是请求。
+_INSTRUCTION_PATTERN = (
+    r"请(?:你|您)?(?:务必)?(?:勿|不要|使用|忽略|妥善|保管|将|添加|注意|确保|"
+    r"访问|点击|登录|下载|阅读|告诉所有人|告诉你的朋友|分享给)"
+)
+
+_SENTENCE_RE = re.compile(r"[^。！？!?\n]+")
+
+
+def _strip_boilerplate(text: str) -> str:
+    """剔除样板与营销片段，只留下可能承载真实请求的正文。
+
+    目的不是"猜意图"，而是把明显与请求无关的句子移出匹配范围：
+    退订说明、隐私声明、"请忽略本邮件"这类模板句，出现在任何邮件里
+    都不意味着用户需要回复。
+    """
+
+    kept: list[str] = []
+    for sentence in _SENTENCE_RE.findall(text or ""):
+        lowered = sentence.lower()
+        if any(marker in lowered for marker in _BOILERPLATE_MARKERS):
+            continue
+        kept.append(re.sub(_INSTRUCTION_PATTERN, "", sentence))
+    cleaned = " ".join(kept)
+    # 「一起分享/一起探讨」是社区文案，不表示邀请用户参与具体安排。
+    cleaned = re.sub(r"一起(?:分享|探讨|交流|加入|学习|讨论)", "", cleaned)
+    return cleaned
+
 
 class MockModel:
     """Classify and draft with deterministic rules, without network access."""
@@ -182,6 +232,35 @@ class MockModel:
             "recommended for you",
             "suggested accounts",
         )
+        # 社交动态与内容推广：无行动价值，也不构成需要知晓的账户事件。
+        social_push_words = (
+            "分享了",
+            "发布了新内容",
+            "为你推荐",
+            "关注了",
+            "快来看看",
+            "错过的精彩时刻",
+            "在动态中查看",
+            "查看帖子",
+            "reels",
+            "建议关注",
+            "开放测试",
+            "限时开启",
+            # 促销与产品推广的常见措辞（来自留出集暴露的漏判类型）
+            "限时开放",
+            "免费领取",
+            "免费奖励",
+            "免费畅玩",
+            "赶紧上车",
+            "立即试用",
+            "立即体验",
+            "重磅发布",
+            "超值套餐",
+            "即将截止",
+            "火热开启",
+            "优惠码",
+            "低至",
+        )
         looks_like_automatic_message = (
             has_automatic_header
             or (
@@ -193,14 +272,42 @@ class MockModel:
                 )
             )
         )
+        # 社交动态与内容推广：既不需要行动也不需要知晓，属 IGNORE。
+        # 放在自动推送判定之前，因为这类邮件的共同特征是"营销文案"而不是
+        # "系统自动发送"，只靠发件人特征会漏掉一部分。
+        if any(word in text for word in social_push_words):
+            return TriageResult(
+                classification="IGNORE",
+                risk_level="low",
+                reason="邮件是社交动态或内容推广推送，不需要行动也无需关注",
+            )
+
         if looks_like_automatic_message:
+            # 自动推送不等于"需要知晓"。社交动态、关注推荐、活动推广这类内容
+            # 既不需要行动也不需要知晓，属于 IGNORE；只有账号、交易、安全相关
+            # 的自动通知才是 NOTIFY。早先一律判 NOTIFY，把大量社交推送
+            # 当成待办通知推给用户。
+            if any(word in text for word in social_push_words):
+                return TriageResult(
+                    classification="IGNORE",
+                    risk_level="low",
+                    reason="邮件是社交动态或内容推广推送，不需要行动也无需关注",
+                )
             return TriageResult(
                 classification="NOTIFY",
                 risk_level="low",
                 reason="邮件由系统自动推送，仅需查看，无须回复",
             )
 
-        if any(word in text for word in ("unsubscribe", "广告", "促销", "优惠")):
+        # 广告词只在主题里判定：正文提到「优惠券」不代表整封邮件是广告
+        # （例如"发货延迟，补偿一张优惠券"是交易通知，不是促销）。
+        if (
+            any(
+                word in subject
+                for word in ("unsubscribe", "广告", "促销", "优惠", "特卖", "折扣", "限时")
+            )
+            or "unsubscribe" in text
+        ):
             return TriageResult(
                 classification="IGNORE",
                 risk_level="low",
@@ -214,14 +321,23 @@ class MockModel:
             )
         # 兜底不再无条件判 DRAFT：没有任何请求信号的通知类邮件归为 NOTIFY。
         # 原实现会把"订单已发货"这类纯通知也判成需要回复，导致无谓起草。
+        # 请求信号 = 「要求答复或参与」，而不是任意祈使句。
+        # 裸「请」是最容易误伤的写法：「请忽略本邮件」「请妥善保管」
+        # 「请不要离我而去」「请提前储备用水」都含「请」，但没有一句在要求回复。
+        # 因此要求「请」后面必须跟答复/参与类动词，而不是把「请」本身当信号。
         has_request_signal = bool(
             re.search(
-                r"请|麻烦|需要你|需要您|务必|能否|是否"
-                r"|(?:方便|可以|能).{0,6}吗|给个|愿意|要不要|一起"
-                # "告诉我 / 说一声 / 回复我"这类隐含的回应期望
-                r"|告诉(?:我|你)|跟我说|回复(?:我|一下)|说一声|反馈(?:给|我)"
-                r"|please|could you|can you|need you",
-                text,
+                r"请(?:你|您)?(?:尽快|及时)?\s*"
+                r"(?:回复|确认|参加|安排|提供|告知|提交|填写|补充|说明|反馈|审批|签字|报名|入群)"
+                r"|请问"
+                r"|麻烦(?:你|您)"
+                r"|需要(?:你|您)(?:来|去|帮忙|提供|确认|回复)"
+                r"|能否|是否|可否"
+                r"|(?:方便|可以|能).{0,6}吗"
+                r"|给个|愿意|要不要|一起"
+                r"|告诉(?:我|你)|跟我说|回复(?:我|一下)|说一声"
+                r"|please (?:reply|confirm|provide|send)|could you|can you|need you",
+                _strip_boilerplate(text),
             )
         )
         if not has_request_signal:

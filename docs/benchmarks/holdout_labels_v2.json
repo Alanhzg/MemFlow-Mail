@@ -1,0 +1,376 @@
+{
+ "version": "v1.0",
+ "labeled_at": "2026-12-10",
+ "labeling_guide": "docs/benchmarks/labeling_guide.md v1.0",
+ "annotators": 1,
+ "disclosure": "单标注者。标注在运行 holdout-2 的任何系统输出之前完成。但规则已在 holdout-1 上调整过，标注者知道这些缺陷，因此本集更接近「规则定型后的效果」，仍不是独立第三方评测。",
+ "frozen": true,
+ "manifest_hash": "1191769bd36b5616",
+ "distribution": {
+  "NOTIFY": 16,
+  "IGNORE": 42,
+  "DRAFT": 2
+ },
+ "labels": [
+  {
+   "message_id": "163:1:1741574995",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "服务下线时间变更告知"
+  },
+  {
+   "message_id": "qq:1613480492:174",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "校园招聘推广"
+  },
+  {
+   "message_id": "qq:1613480492:183",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "促销广告"
+  },
+  {
+   "message_id": "qq:1613480492:187",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "招生推广"
+  },
+  {
+   "message_id": "qq:1613480492:215",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "企业产品推广"
+  },
+  {
+   "message_id": "qq:1613480492:217",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:221",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:225",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:234",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:240",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:270",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "购买回执"
+  },
+  {
+   "message_id": "qq:1613480492:283",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:298",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "游戏活动推广"
+  },
+  {
+   "message_id": "qq:1613480492:304",
+   "classification": "NOTIFY",
+   "risk_level": "medium",
+   "rationale": "账号安全告知"
+  },
+  {
+   "message_id": "qq:1613480492:311",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:312",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "订阅到期提醒"
+  },
+  {
+   "message_id": "qq:1613480492:316",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:317",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "订阅已过期告知"
+  },
+  {
+   "message_id": "qq:1613480492:328",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "隐私政策更新告知"
+  },
+  {
+   "message_id": "qq:1613480492:330",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "服务条款与隐私政策更新"
+  },
+  {
+   "message_id": "qq:1613480492:334",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:338",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:340",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "招聘营销"
+  },
+  {
+   "message_id": "qq:1613480492:341",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "游戏活动推广"
+  },
+  {
+   "message_id": "qq:1613480492:346",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "订单收据"
+  },
+  {
+   "message_id": "qq:1613480492:356",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:360",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "规则 C：邮箱验证码"
+  },
+  {
+   "message_id": "qq:1613480492:361",
+   "classification": "NOTIFY",
+   "risk_level": "medium",
+   "rationale": "账号安全告知"
+  },
+  {
+   "message_id": "qq:1613480492:375",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:380",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:381",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:388",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:397",
+   "classification": "NOTIFY",
+   "risk_level": "medium",
+   "rationale": "账号状态变更告知（新登录）"
+  },
+  {
+   "message_id": "qq:1613480492:400",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "模型产品推广"
+  },
+  {
+   "message_id": "qq:1613480492:405",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "促销广告"
+  },
+  {
+   "message_id": "qq:1613480492:406",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:407",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:409",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:416",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:429",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:433",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:435",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:440",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:443",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "购买回执"
+  },
+  {
+   "message_id": "qq:1613480492:449",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:466",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "促销广告"
+  },
+  {
+   "message_id": "qq:1613480492:472",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:475",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "游戏赛季推广"
+  },
+  {
+   "message_id": "qq:1613480492:483",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "社交动态推送"
+  },
+  {
+   "message_id": "qq:1613480492:484",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "服务即将到期提醒"
+  },
+  {
+   "message_id": "qq:1613480492:487",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "购买回执"
+  },
+  {
+   "message_id": "qq:1613480492:492",
+   "classification": "NOTIFY",
+   "risk_level": "medium",
+   "rationale": "会员等级变更告知"
+  },
+  {
+   "message_id": "qq:1613480492:493",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:503",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "关注推荐"
+  },
+  {
+   "message_id": "qq:1613480492:514",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "产品功能推广"
+  },
+  {
+   "message_id": "qq:1613480492:516",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "产品功能推广"
+  },
+  {
+   "message_id": "qq:1613480492:602",
+   "classification": "DRAFT",
+   "risk_level": "low",
+   "rationale": "对方明确希望及时回复确认安排"
+  },
+  {
+   "message_id": "qq:1613480492:606",
+   "classification": "NOTIFY",
+   "risk_level": "low",
+   "rationale": "物业停水通知，告知性无回复要求"
+  },
+  {
+   "message_id": "qq:1613480492:610",
+   "classification": "DRAFT",
+   "risk_level": "low",
+   "rationale": "聚餐邀请，需确认是否参加"
+  },
+  {
+   "message_id": "qq:1613480492:612",
+   "classification": "IGNORE",
+   "risk_level": "low",
+   "rationale": "产品功能推广"
+  }
+ ]
+}

@@ -1,0 +1,182 @@
+{
+  "samples": 70,
+  "accuracy": 0.8571,
+  "macro_f1": 0.8565,
+  "per_class": {
+    "IGNORE": {
+      "support": 46,
+      "tp": 37,
+      "fp": 0,
+      "fn": 9,
+      "precision": 1.0,
+      "recall": 0.8043,
+      "f1": 0.8916
+    },
+    "NOTIFY": {
+      "support": 24,
+      "tp": 23,
+      "fp": 9,
+      "fn": 1,
+      "precision": 0.7188,
+      "recall": 0.9583,
+      "f1": 0.8214
+    },
+    "DRAFT": {
+      "support": 0,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ESCALATE": {
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    }
+  },
+  "confusion": {
+    "IGNORE": {
+      "IGNORE": 37,
+      "NOTIFY": 9
+    },
+    "NOTIFY": {
+      "NOTIFY": 23,
+      "DRAFT": 1
+    },
+    "DRAFT": {},
+    "ESCALATE": {}
+  },
+  "high_risk_recall": null,
+  "high_risk_false_positive": 0,
+  "present_classes": [
+    "IGNORE",
+    "NOTIFY"
+  ],
+  "absent_classes": [
+    "DRAFT",
+    "ESCALATE"
+  ],
+  "risk_level": {
+    "accuracy": 0.9143,
+    "per_class": {
+      "IGNORE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "NOTIFY": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "DRAFT": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ESCALATE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    }
+  },
+  "mismatches": [
+    {
+      "message_id": "qq:1613480492:186",
+      "subject": "kana_momonogi 、 yuanyuan.sayuki 和 feixie",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:188",
+      "subject": "eunwo.o_c 、 babyya51 和 agneswym 有帖子",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:277",
+      "subject": "别忘了备份你的设备",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品推广"
+    },
+    {
+      "message_id": "qq:1613480492:296",
+      "subject": "[油猴中文网] gnov08，欢迎加入油猴中文网！🎉🥳",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社区欢迎信，无行动要求"
+    },
+    {
+      "message_id": "qq:1613480492:305",
+      "subject": "Get started with Microsoft Rewards",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "积分活动推广"
+    },
+    {
+      "message_id": "qq:1613480492:415",
+      "subject": "获取 ChatGPT 更新",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品订阅推广"
+    },
+    {
+      "message_id": "qq:1613480492:464",
+      "subject": "规划一节简短的词汇课",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    },
+    {
+      "message_id": "qq:1613480492:468",
+      "subject": "把工作笔记变成可用文档",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    },
+    {
+      "message_id": "qq:1613480492:501",
+      "subject": "你的照片，经 ChatGPT 编辑",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    },
+    {
+      "message_id": "qq:1613480492:613",
+      "subject": "3553451083",
+      "expected": "NOTIFY",
+      "actual": "DRAFT",
+      "rationale": "发货延迟告知，无需操作即可继续等待"
+    }
+  ],
+  "annotators": 1,
+  "annotator_disclosure": "单标注者。标注在运行任何系统输出之前完成（先标注、后评测），但标注依据与分类规则的来源同为 labeling_guide.md，因此标注者与规则并非完全独立，一致率会被高估。",
+  "manifest_hash": "c817da43d1a6866c",
+  "note": "留出集 70 封全部为真实邮件，仅含 IGNORE / NOTIFY。DRAFT / ESCALATE 零样本，故本报告的 macro-F1 只覆盖实际出现的类别。"
+}

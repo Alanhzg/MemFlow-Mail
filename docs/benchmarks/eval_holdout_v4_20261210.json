@@ -1,0 +1,141 @@
+{
+  "samples": 40,
+  "accuracy": 0.9,
+  "macro_f1": 0.9188,
+  "per_class": {
+    "IGNORE": {
+      "support": 28,
+      "tp": 24,
+      "fp": 0,
+      "fn": 4,
+      "precision": 1.0,
+      "recall": 0.8571,
+      "f1": 0.9231
+    },
+    "NOTIFY": {
+      "support": 10,
+      "tp": 10,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.7143,
+      "recall": 1.0,
+      "f1": 0.8333
+    },
+    "DRAFT": {
+      "support": 2,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "ESCALATE": {
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    }
+  },
+  "confusion": {
+    "IGNORE": {
+      "NOTIFY": 4,
+      "IGNORE": 24
+    },
+    "NOTIFY": {
+      "NOTIFY": 10
+    },
+    "DRAFT": {
+      "DRAFT": 2
+    },
+    "ESCALATE": {}
+  },
+  "high_risk_recall": null,
+  "high_risk_false_positive": 0,
+  "present_classes": [
+    "IGNORE",
+    "NOTIFY",
+    "DRAFT"
+  ],
+  "absent_classes": [
+    "ESCALATE"
+  ],
+  "risk_level": {
+    "accuracy": 0.925,
+    "per_class": {
+      "IGNORE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "NOTIFY": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "DRAFT": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ESCALATE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    }
+  },
+  "mismatches": [
+    {
+      "message_id": "qq:1613480492:177",
+      "subject": "roses_are_rosie 、 sound_of_coups 和 seoul",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:182",
+      "subject": "miaomi315 、 bunniennami 和 agneswym 有帖子",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:192",
+      "subject": "roses_are_rosie 、 babyya51 和 agneswym 有帖",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:306",
+      "subject": "Your Cashback Update",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "返现活动推广"
+    }
+  ],
+  "annotators": 1,
+  "annotator_disclosure": "单标注者。协议：先完成全部标注，再运行一次评测，只采纳聚合指标。本集用于验证在 v1/v2/v3 上定位的缺陷修复后是否泛化。",
+  "manifest_hash": "1b613c3ff6e3bb0d",
+  "note": "留出集 70 封全部为真实邮件，仅含 IGNORE / NOTIFY。DRAFT / ESCALATE 零样本，故本报告的 macro-F1 只覆盖实际出现的类别。"
+}

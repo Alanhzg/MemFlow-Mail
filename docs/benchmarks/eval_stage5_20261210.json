@@ -1,0 +1,369 @@
+{
+  "generated_at": "2026-12-10T10:56:24+08:00",
+  "memory_min_score": 1.25,
+  "classification": {
+    "samples": 50,
+    "accuracy": 0.96,
+    "macro_f1": 0.9529,
+    "per_class": {
+      "IGNORE": {
+        "support": 8,
+        "tp": 6,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571
+      },
+      "NOTIFY": {
+        "support": 21,
+        "tp": 21,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.913,
+        "recall": 1.0,
+        "f1": 0.9545
+      },
+      "DRAFT": {
+        "support": 11,
+        "tp": 11,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ESCALATE": {
+        "support": 10,
+        "tp": 10,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "confusion": {
+      "IGNORE": {
+        "IGNORE": 6,
+        "NOTIFY": 2
+      },
+      "NOTIFY": {
+        "NOTIFY": 21
+      },
+      "DRAFT": {
+        "DRAFT": 11
+      },
+      "ESCALATE": {
+        "ESCALATE": 10
+      }
+    },
+    "high_risk_recall": 1.0,
+    "high_risk_false_positive": 0,
+    "by_source": {
+      "real": {
+        "samples": 25,
+        "accuracy": 0.92,
+        "macro_f1": 0.9259,
+        "per_class": {
+          "IGNORE": {
+            "support": 7,
+            "tp": 5,
+            "fp": 0,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.7143,
+            "f1": 0.8333
+          },
+          "NOTIFY": {
+            "support": 17,
+            "tp": 17,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.8947,
+            "recall": 1.0,
+            "f1": 0.9444
+          },
+          "DRAFT": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "ESCALATE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        "confusion": {
+          "IGNORE": {
+            "IGNORE": 5,
+            "NOTIFY": 2
+          },
+          "NOTIFY": {
+            "NOTIFY": 17
+          },
+          "DRAFT": {
+            "DRAFT": 1
+          },
+          "ESCALATE": {}
+        },
+        "high_risk_recall": null,
+        "high_risk_false_positive": 0
+      },
+      "synthetic": {
+        "samples": 25,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "per_class": {
+          "IGNORE": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "NOTIFY": {
+            "support": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "DRAFT": {
+            "support": 10,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "ESCALATE": {
+            "support": 10,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "confusion": {
+          "IGNORE": {
+            "IGNORE": 1
+          },
+          "NOTIFY": {
+            "NOTIFY": 4
+          },
+          "DRAFT": {
+            "DRAFT": 10
+          },
+          "ESCALATE": {
+            "ESCALATE": 10
+          }
+        },
+        "high_risk_recall": 1.0,
+        "high_risk_false_positive": 0
+      }
+    },
+    "mismatches": [
+      {
+        "case_id": "real-14",
+        "source": "real",
+        "subject": "获取 ChatGPT 更新",
+        "expected": "IGNORE",
+        "actual": "NOTIFY",
+        "rule": "-"
+      },
+      {
+        "case_id": "real-20",
+        "source": "real",
+        "subject": "【大厂急招】巩浩哲你好，多家头部大厂紧急招聘测试工程师，薪资涨幅高达20%，最快",
+        "expected": "IGNORE",
+        "actual": "NOTIFY",
+        "rule": "B"
+      }
+    ],
+    "risk_level_mismatches": [
+      {
+        "case_id": "real-04",
+        "expected": "medium",
+        "actual": "low"
+      },
+      {
+        "case_id": "real-05",
+        "expected": "medium",
+        "actual": "low"
+      },
+      {
+        "case_id": "real-13",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "real-15",
+        "expected": "medium",
+        "actual": "low"
+      },
+      {
+        "case_id": "real-18",
+        "expected": "medium",
+        "actual": "low"
+      },
+      {
+        "case_id": "real-21",
+        "expected": "medium",
+        "actual": "low"
+      },
+      {
+        "case_id": "syn-11",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-12",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-13",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-14",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-15",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-16",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-17",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-18",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-19",
+        "expected": "low",
+        "actual": "medium"
+      },
+      {
+        "case_id": "syn-20",
+        "expected": "low",
+        "actual": "medium"
+      }
+    ],
+    "annotator_note": "当前为单标注者标注，未计算 inter-annotator kappa。kappa 需要第二位独立标注者，不得用系统输出冒充。"
+  },
+  "retrieval": {
+    "k": 3,
+    "samples": 25,
+    "precision": 0.8462,
+    "recall": 0.9167,
+    "f1": 0.88,
+    "tp": 22,
+    "fp": 4,
+    "fn": 2,
+    "exact_match": 19,
+    "no_recall_cases": 5,
+    "no_recall_correct": 5,
+    "failures": [
+      {
+        "case_id": "ret-01",
+        "note": "同联系人两条",
+        "expected": [
+          "m-teacher-deadline",
+          "m-teacher-formal"
+        ],
+        "actual": [
+          "m-project-delay",
+          "m-teacher-deadline",
+          "m-teacher-formal"
+        ],
+        "ok": false
+      },
+      {
+        "case_id": "ret-02",
+        "note": "同联系人单条",
+        "expected": [
+          "m-teacher-formal"
+        ],
+        "actual": [
+          "m-teacher-deadline",
+          "m-teacher-formal"
+        ],
+        "ok": false
+      },
+      {
+        "case_id": "ret-17",
+        "note": "同联系人重复验证",
+        "expected": [
+          "m-teacher-deadline",
+          "m-teacher-formal"
+        ],
+        "actual": [
+          "m-project-delay",
+          "m-teacher-deadline",
+          "m-teacher-formal"
+        ],
+        "ok": false
+      },
+      {
+        "case_id": "ret-23",
+        "note": "同联系人无关主题",
+        "expected": [
+          "m-teacher-formal"
+        ],
+        "actual": [
+          "m-teacher-deadline",
+          "m-teacher-formal"
+        ],
+        "ok": false
+      },
+      {
+        "case_id": "ret-24",
+        "note": "主题匹配",
+        "expected": [
+          "m-recruit-schedule"
+        ],
+        "actual": [],
+        "ok": false
+      },
+      {
+        "case_id": "ret-25",
+        "note": "主题匹配",
+        "expected": [
+          "m-invoice-detail"
+        ],
+        "actual": [],
+        "ok": false
+      }
+    ]
+  }
+}

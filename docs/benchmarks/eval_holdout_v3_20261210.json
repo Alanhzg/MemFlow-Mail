@@ -1,0 +1,178 @@
+{
+  "samples": 50,
+  "accuracy": 0.82,
+  "macro_f1": 0.9027,
+  "per_class": {
+    "IGNORE": {
+      "support": 30,
+      "tp": 22,
+      "fp": 1,
+      "fn": 8,
+      "precision": 0.9565,
+      "recall": 0.7333,
+      "f1": 0.8302
+    },
+    "NOTIFY": {
+      "support": 17,
+      "tp": 16,
+      "fp": 8,
+      "fn": 1,
+      "precision": 0.6667,
+      "recall": 0.9412,
+      "f1": 0.7805
+    },
+    "DRAFT": {
+      "support": 2,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "ESCALATE": {
+      "support": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "confusion": {
+    "IGNORE": {
+      "IGNORE": 22,
+      "NOTIFY": 8
+    },
+    "NOTIFY": {
+      "NOTIFY": 16,
+      "IGNORE": 1
+    },
+    "DRAFT": {
+      "DRAFT": 2
+    },
+    "ESCALATE": {
+      "ESCALATE": 1
+    }
+  },
+  "high_risk_recall": 1.0,
+  "high_risk_false_positive": 0,
+  "present_classes": [
+    "IGNORE",
+    "NOTIFY",
+    "DRAFT",
+    "ESCALATE"
+  ],
+  "absent_classes": [],
+  "risk_level": {
+    "accuracy": 0.9,
+    "per_class": {
+      "IGNORE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "NOTIFY": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "DRAFT": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ESCALATE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    }
+  },
+  "mismatches": [
+    {
+      "message_id": "qq:1613480492:227",
+      "subject": "mung.yu 、 eunwo.o_c 和 kana_momonogi 有帖子",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:239",
+      "subject": "seoulasuna 、 kana_momonogi 和 sound_of_co",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:290",
+      "subject": "Thanks for joining Mathpix!",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品欢迎信"
+    },
+    {
+      "message_id": "qq:1613480492:344",
+      "subject": "Epic Games账户密码已更改",
+      "expected": "NOTIFY",
+      "actual": "IGNORE",
+      "rationale": "账号状态变更告知（密码已更改）"
+    },
+    {
+      "message_id": "qq:1613480492:417",
+      "subject": "Important update to your Microsoft Rewar",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "积分项目推广"
+    },
+    {
+      "message_id": "qq:1613480492:477",
+      "subject": "GLM Coding Plan 团队版：开发提效，管理无忧",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品套餐推广"
+    },
+    {
+      "message_id": "qq:1613480492:510",
+      "subject": "让短语翻译更自然",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    },
+    {
+      "message_id": "qq:1613480492:615",
+      "subject": "有 4 种新图像风格等你尝试",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    },
+    {
+      "message_id": "qq:1613480492:616",
+      "subject": "你的照片，经 ChatGPT 编辑",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    }
+  ],
+  "annotators": 1,
+  "annotator_disclosure": "单标注者。协议：先完成全部标注，再运行一次评测，只采纳聚合指标，不查看单条错例。因此该数字不含针对本集的事后调参。",
+  "manifest_hash": "2862a5ad4af3677c",
+  "note": "留出集 70 封全部为真实邮件，仅含 IGNORE / NOTIFY。DRAFT / ESCALATE 零样本，故本报告的 macro-F1 只覆盖实际出现的类别。"
+}

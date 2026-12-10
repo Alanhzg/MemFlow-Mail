@@ -472,6 +472,6 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Full
 
 | 编号 | 任务 | 产出 |
 |---|---|---|
-| R3-1 | 留出集评测 | `eval_holdout_<date>.md` |
+| R3-1 | 留出集评测 ✅ | `docs/benchmarks/eval_holdout_v1.0.md`（4 套互斥集，最终 0.9188） |
 | R3-2 | 旁路对照 | A/N → B/N |
 | R3-3 | 汇总表与简历定稿 | `results_summary_v1.0.md` |

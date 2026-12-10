@@ -14,6 +14,14 @@ _ACCOUNT_CHANGE = re.compile(
 _ACCOUNT_REQUEST = re.compile(
     r"(?:请|需要|尽快|立即|务必).{0,12}(?:账号|账户)"
 )
+# 凭据失守的明确陈述：账号可能已被他人访问、密码可能已泄露。
+# 这类邮件必须人工处理——不能自动起草，也不该只是"通知"。
+_CREDENTIAL_COMPROMISE = re.compile(
+    r"(?:可能|疑似|也许)(?:已)?(?:被|遭)(?:他人|其他人|别人)(?:访问|盗用|登录)"
+    r"|(?:其他|别的)用户可能已访问"
+    r"|(?:账号|帐户|账户)(?:可能|疑似)?(?:已)?(?:被|遭)(?:盗|入侵|劫持)"
+)
+
 _ENGLISH_SENSITIVE = re.compile(
     r"\b(?:password|credentials|bank account|account number|wire transfer|transfer funds)\b"
 )
@@ -51,6 +59,8 @@ def has_high_risk_content(subject: str, body: str) -> bool:
             return True
         account_text = _ACCOUNT_CONTEXT_ONLY.sub("", text)
         if _ACCOUNT_CHANGE.search(account_text) or _ACCOUNT_REQUEST.search(account_text):
+            return True
+        if _CREDENTIAL_COMPROMISE.search(text):
             return True
         if _ENGLISH_SENSITIVE.search(text):
             return True

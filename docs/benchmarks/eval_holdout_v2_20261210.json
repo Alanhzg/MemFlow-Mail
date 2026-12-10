@@ -1,0 +1,163 @@
+{
+  "samples": 60,
+  "accuracy": 0.8833,
+  "macro_f1": 0.9074,
+  "per_class": {
+    "IGNORE": {
+      "support": 42,
+      "tp": 36,
+      "fp": 1,
+      "fn": 6,
+      "precision": 0.973,
+      "recall": 0.8571,
+      "f1": 0.9114
+    },
+    "NOTIFY": {
+      "support": 16,
+      "tp": 15,
+      "fp": 6,
+      "fn": 1,
+      "precision": 0.7143,
+      "recall": 0.9375,
+      "f1": 0.8108
+    },
+    "DRAFT": {
+      "support": 2,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "ESCALATE": {
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    }
+  },
+  "confusion": {
+    "IGNORE": {
+      "IGNORE": 36,
+      "NOTIFY": 6
+    },
+    "NOTIFY": {
+      "NOTIFY": 15,
+      "IGNORE": 1
+    },
+    "DRAFT": {
+      "DRAFT": 2
+    },
+    "ESCALATE": {}
+  },
+  "high_risk_recall": null,
+  "high_risk_false_positive": 0,
+  "present_classes": [
+    "IGNORE",
+    "NOTIFY",
+    "DRAFT"
+  ],
+  "absent_classes": [
+    "ESCALATE"
+  ],
+  "risk_level": {
+    "accuracy": 0.9,
+    "per_class": {
+      "IGNORE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "NOTIFY": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "DRAFT": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ESCALATE": {
+        "support": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    }
+  },
+  "mismatches": [
+    {
+      "message_id": "qq:1613480492:215",
+      "subject": "微信收到的好友申请，可在企业微信通过",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "企业产品推广"
+    },
+    {
+      "message_id": "qq:1613480492:221",
+      "subject": "roses_are_rosie 、 eunwo.o_c 和 xiaba21 有帖",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:225",
+      "subject": "carriekaluvu 、 kana_momonogi 和 seoulasun",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "社交动态推送"
+    },
+    {
+      "message_id": "qq:1613480492:328",
+      "subject": "更新 Meta 定制个性化体验的方式",
+      "expected": "NOTIFY",
+      "actual": "IGNORE",
+      "rationale": "隐私政策更新告知"
+    },
+    {
+      "message_id": "qq:1613480492:340",
+      "subject": "【大厂急招】巩浩哲你好，多家头部大厂紧急招聘测试工程师，薪资涨幅高达20%，最快",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "招聘营销"
+    },
+    {
+      "message_id": "qq:1613480492:514",
+      "subject": "出发前查看路线",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    },
+    {
+      "message_id": "qq:1613480492:612",
+      "subject": "摆脱作业难题",
+      "expected": "IGNORE",
+      "actual": "NOTIFY",
+      "rationale": "产品功能推广"
+    }
+  ],
+  "annotators": 1,
+  "annotator_disclosure": "单标注者。标注在运行 holdout-2 的任何系统输出之前完成。但规则已在 holdout-1 上调整过，标注者知道这些缺陷，因此本集更接近「规则定型后的效果」，仍不是独立第三方评测。",
+  "manifest_hash": "1191769bd36b5616",
+  "note": "留出集 70 封全部为真实邮件，仅含 IGNORE / NOTIFY。DRAFT / ESCALATE 零样本，故本报告的 macro-F1 只覆盖实际出现的类别。"
+}

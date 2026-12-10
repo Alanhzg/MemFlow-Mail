@@ -107,7 +107,7 @@ def test_explicit_no_reply_without_high_risk_is_notify():
     assert result.risk_level == "low"
 
 
-def test_social_platform_system_push_is_notify_without_reply():
+def test_social_platform_follow_suggestion_is_ignored():
     result = MockModel().classify(
         {
             "from": "follow-suggestions@mail.instagram.com",
@@ -120,7 +120,10 @@ def test_social_platform_system_push_is_notify_without_reply():
         }
     )
 
-    assert result.classification == "NOTIFY"
+    # 关注推荐既不需要行动也不需要知晓，按 labeling_guide §2 判 IGNORE。
+    # 早期一律把"社交平台自动推送"当作 NOTIFY，留出集显示这类内容占收件箱大头，
+    # 全部推成待读通知等于把收件箱变成噪声。
+    assert result.classification == "IGNORE"
     assert result.risk_level == "low"
 
 

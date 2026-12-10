@@ -105,7 +105,8 @@ def test_system_push_flow_finishes_without_draft_or_approval():
         config={"configurable": {"thread_id": "system-push-flow"}},
     )
 
-    assert final["classification"] == "NOTIFY"
+    # 关注推荐属 IGNORE（无需行动、无需知晓）；关键断言是"不产生草稿与审批"。
+    assert final["classification"] == "IGNORE"
     assert "draft" not in final
     assert "__interrupt__" not in final
 
